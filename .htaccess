@@ -1,0 +1,22 @@
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Someone opened /public/app or any other /public URL. Send the browser
+    # to the clean address. THE_REQUEST is the original URL, so the internal
+    # rewrite below does not loop.
+    RewriteCond %{THE_REQUEST} \s/+public(?:/|\s|\?) [NC]
+    RewriteRule ^public/?(.*)$ /$1 [R=301,L,NE]
+
+    # The domain points at the project folder. Send every request to public/.
+    # Do not forbid the /app URL: that is the workspace, not the source folder.
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

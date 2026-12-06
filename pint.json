@@ -1,0 +1,9 @@
+{
+    "preset": "laravel",
+    "exclude": [
+        "bootstrap/cache"
+    ],
+    "rules": {
+        "declare_strict_types": true
+    }
+}

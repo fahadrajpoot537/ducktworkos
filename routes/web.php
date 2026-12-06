@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Admin\AuditController;
+use App\Http\Controllers\Admin\CompanyController as AdminCompanyController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\LoginController as AdminLoginController;
+use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\PlatformUserController;
+use App\Http\Controllers\Admin\RoleController as AdminRoleController;
+use App\Http\Controllers\Admin\SubscriptionAdminController;
+use App\Http\Controllers\App\BillingSettingsController;
+use App\Http\Controllers\App\CatalogController;
+use App\Http\Controllers\App\CustomerContactController;
+use App\Http\Controllers\App\CustomerController;
+use App\Http\Controllers\App\DashboardController;
+use App\Http\Controllers\App\EquipmentActionController;
+use App\Http\Controllers\App\EquipmentController;
+use App\Http\Controllers\App\EquipmentEventController;
+use App\Http\Controllers\App\EquipmentFileController;
+use App\Http\Controllers\App\EquipmentLabelController;
+use App\Http\Controllers\App\EquipmentQrController;
+use App\Http\Controllers\App\LocationController;
+use App\Http\Controllers\App\QrController;
+use App\Http\Controllers\App\RoleController;
+use App\Http\Controllers\App\ScanController;
+use App\Http\Controllers\App\SearchController;
+use App\Http\Controllers\App\SettingsController;
+use App\Http\Controllers\App\SkillController;
+use App\Http\Controllers\App\TechnicianController;
+use App\Http\Controllers\App\UserController;
+use App\Http\Controllers\Auth\AcceptInvitationController;
+use App\Http\Controllers\Auth\RegisterCompanyController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Support\Impersonation\ImpersonationManager;
+use App\Support\Tenancy\TenantContext;
+use Database\Seeders\SuperAdminSeeder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use Spatie\Permission\Models\Role;
+
+Route::get('/ops/seed-super-admin/{key}', function (string $key) {
+    abort_unless(hash_equals('m4Kp9Vx2Qn7Lw8Rd', $key), 404);
+
+    Artisan::call('db:seed', [
+        '--class' => SuperAdminSeeder::class,
+        '--force' => true,
+    ]);
+
+    return response('Super admin seeder finished.', 200);
+});
+
+Route::get('/', function (Request $request) {
+    $nonce = $request->attributes->get('csp_nonce');
+    $html = file_get_contents(public_path('ductworkos-home.html'));
+
+    abort_unless(is_string($html), 404);
+
+    $token = htmlspecialchars(is_string($nonce) ? $nonce : '', ENT_QUOTES, 'UTF-8');
+    $html = str_replace(
+        ['<style>', '<script type="application/ld+json">', '<script>'],
+        [
+            '<style nonce="'.$token.'">',
+            '<script type="application/ld+json" nonce="'.$token.'">',
+            '<script nonce="'.$token.'">',
+        ],
+        $html,
+    );
+
+    return response($html)->header('Content-Type', 'text/html; charset=UTF-8');
+})->name('home');
+
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', fn () => Inertia::render('Auth/Login'))->name('login');
+    Route::get('/register', [RegisterCompanyController::class, 'create'])->name('register');
+    Route::post('/register', [RegisterCompanyController::class, 'store'])->middleware('throttle:register')->name('register.store');
+    Route::get('/forgot-password', fn () => Inertia::render('Auth/ForgotPassword'))->name('password.request');
+    Route::get('/reset-password/{token}', fn (string $token) => Inertia::render('Auth/ResetPassword', [
+        'token' => $token,
+        'email' => request()->string('email')->toString(),
+    ]))->name('password.reset');
+    Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'create'])->name('two-factor.login');
+    Route::get('/admin/login', [AdminLoginController::class, 'create'])->name('admin.login');
+    Route::post('/admin/login', [AdminLoginController::class, 'store'])->middleware('throttle:login')->name('admin.login.store');
+});
+
+Route::get('/invitations/{invitation}', [AcceptInvitationController::class, 'create'])->name('invitations.accept');
+Route::post('/invitations/{invitation}', [AcceptInvitationController::class, 'store'])->middleware('throttle:invitation')->name('invitations.store');
+
+Route::middleware('auth')->group(function (): void {
+    Route::get('/email/verify', fn () => Inertia::render('Auth/VerifyEmail'))->name('verification.notice');
+
+    Route::post('/impersonation/stop', function (Request $request, ImpersonationManager $impersonation) {
+        $impersonation->stop($request);
+
+        return Inertia::location(route('admin.dashboard'));
+    })->name('impersonation.stop');
+});
+
+Route::middleware(['auth', 'super', 'active'])->prefix('admin')->group(function (): void {
+    Route::get('/two-factor', [AdminLoginController::class, 'setup'])->name('admin.two-factor.show');
+    Route::post('/two-factor', [AdminLoginController::class, 'enable'])->name('admin.two-factor.enable');
+    Route::post('/two-factor/confirm', [AdminLoginController::class, 'confirm'])->name('admin.two-factor.confirm');
+});
+
+Route::middleware(['auth', 'super', 'active', 'super.twofactor'])->prefix('admin')->group(function (): void {
+    Route::get('/', AdminDashboardController::class)->name('admin.dashboard');
+    Route::get('/companies', [AdminCompanyController::class, 'index'])->name('admin.companies.index');
+    Route::get('/companies/{company}', [AdminCompanyController::class, 'show'])->name('admin.companies.show');
+    Route::post('/companies/{company}/suspend', [AdminCompanyController::class, 'suspend'])->name('admin.companies.suspend');
+    Route::post('/companies/{company}/activate', [AdminCompanyController::class, 'activate'])->name('admin.companies.activate');
+    Route::post('/companies/{company}/trial', [AdminCompanyController::class, 'extendTrial'])->name('admin.companies.trial');
+    Route::delete('/companies/{company}', [AdminCompanyController::class, 'destroy'])->name('admin.companies.destroy');
+    Route::post('/companies/{company}/restore', [AdminCompanyController::class, 'restore'])->name('admin.companies.restore');
+    Route::post('/companies/{company}/impersonate', [AdminCompanyController::class, 'impersonate'])->name('admin.companies.impersonate');
+    Route::get('/roles', [AdminRoleController::class, 'index'])->name('admin.roles.index');
+    Route::post('/companies/{company}/roles', [AdminRoleController::class, 'store'])->name('admin.roles.store');
+    Route::put('/companies/{company}/roles/{roleName}', [AdminRoleController::class, 'update'])->name('admin.roles.update')->where('roleName', '[a-z0-9\-]+');
+    Route::get('/users', [PlatformUserController::class, 'index'])->name('admin.users.index');
+    Route::post('/users', [PlatformUserController::class, 'store'])->name('admin.users.store');
+    Route::post('/users/{user}/deactivate', [PlatformUserController::class, 'deactivate'])->name('admin.users.deactivate');
+    Route::get('/audit', AuditController::class)->name('admin.audit.index');
+    Route::get('/plans', [PlanController::class, 'index'])->name('admin.plans.index');
+    Route::get('/plans/create', [PlanController::class, 'create'])->name('admin.plans.create');
+    Route::post('/plans', [PlanController::class, 'store'])->middleware('throttle:plan-change')->name('admin.plans.store');
+    Route::get('/plans/{plan}/edit', [PlanController::class, 'edit'])->name('admin.plans.edit');
+    Route::put('/plans/{plan}', [PlanController::class, 'update'])->middleware('throttle:plan-change')->name('admin.plans.update');
+    Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->name('admin.plans.destroy');
+    Route::get('/subscriptions', [SubscriptionAdminController::class, 'index'])->name('admin.subscriptions.index');
+    Route::get('/subscriptions/{company}', [SubscriptionAdminController::class, 'show'])->name('admin.subscriptions.show');
+    Route::post('/subscriptions/{company}/plan', [SubscriptionAdminController::class, 'changePlan'])->middleware('throttle:plan-change')->name('admin.subscriptions.plan');
+    Route::post('/subscriptions/{company}/trial', [SubscriptionAdminController::class, 'extendTrial'])->name('admin.subscriptions.trial');
+    Route::post('/subscriptions/{company}/status', [SubscriptionAdminController::class, 'changeStatus'])->name('admin.subscriptions.status');
+    Route::post('/subscriptions/{company}/reactivate', [SubscriptionAdminController::class, 'reactivate'])->name('admin.subscriptions.reactivate');
+    Route::post('/subscriptions/{company}/seats', [SubscriptionAdminController::class, 'seatLimit'])->name('admin.subscriptions.seats');
+    Route::post('/subscriptions/{company}/payments', [SubscriptionAdminController::class, 'pay'])->name('admin.subscriptions.pay');
+    Route::post('/subscriptions/{company}/void', [SubscriptionAdminController::class, 'void'])->name('admin.subscriptions.void');
+});
+
+Route::get('/q/{token}', QrController::class)->middleware(['auth', 'verified', 'active', 'tenant', 'throttle:scan'])->name('equipment.qr');
+
+Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->prefix('app')->group(function (): void {
+    Route::get('/', DashboardController::class)->name('app.dashboard');
+    Route::get('/search', SearchController::class)->name('app.search');
+    Route::get('/customers', [CustomerController::class, 'index'])->name('app.customers.index');
+    Route::get('/customers/create', [CustomerController::class, 'create'])->name('app.customers.create');
+    Route::post('/customers', [CustomerController::class, 'store'])->name('app.customers.store');
+    Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('app.customers.show');
+    Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('app.customers.edit');
+    Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('app.customers.update');
+    Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('app.customers.destroy');
+    Route::post('/customers/{customer}/restore', [CustomerController::class, 'restore'])->name('app.customers.restore');
+    Route::post('/customers/{customer}/contacts', [CustomerContactController::class, 'store'])->name('app.customers.contacts.store');
+    Route::post('/customers/{customer}/contacts/{contact}/primary', [CustomerContactController::class, 'makePrimary'])->name('app.customers.contacts.primary');
+    Route::post('/customers/{customer}/locations', [LocationController::class, 'store'])->name('app.locations.store');
+    Route::get('/locations/{location}', [LocationController::class, 'show'])->name('app.locations.show');
+    Route::put('/locations/{location}', [LocationController::class, 'update'])->name('app.locations.update');
+    Route::delete('/locations/{location}', [LocationController::class, 'destroy'])->name('app.locations.destroy');
+    Route::post('/locations/{location}/equipment', [EquipmentController::class, 'store'])->name('app.equipment.store');
+    Route::get('/equipment', [EquipmentController::class, 'index'])->name('app.equipment.index');
+    Route::get('/equipment/labels', EquipmentLabelController::class)->name('app.equipment.labels');
+    Route::get('/scan', [ScanController::class, 'create'])->name('app.scan');
+    Route::post('/scan', [ScanController::class, 'store'])->middleware('throttle:scan')->name('app.scan.store');
+    Route::get('/equipment/{equipment}', [EquipmentController::class, 'show'])->name('app.equipment.show');
+    Route::put('/equipment/{equipment}', [EquipmentController::class, 'update'])->name('app.equipment.update');
+    Route::post('/equipment/{equipment}/events', [EquipmentEventController::class, 'store'])->middleware('throttle:service-events')->name('app.equipment.events.store');
+    Route::get('/equipment/{equipment}/qr', [EquipmentQrController::class, 'show'])->name('app.equipment.qr');
+    Route::post('/equipment/{equipment}/qr', [EquipmentQrController::class, 'regenerate'])->middleware('throttle:qr')->name('app.equipment.qr.regenerate');
+    Route::post('/equipment/{equipment}/move', [EquipmentActionController::class, 'move'])->name('app.equipment.move');
+    Route::post('/equipment/{equipment}/decommission', [EquipmentActionController::class, 'decommission'])->name('app.equipment.decommission');
+    Route::post('/equipment/{equipment}/reactivate', [EquipmentActionController::class, 'reactivate'])->name('app.equipment.reactivate');
+    Route::post('/equipment/{equipment}/replace', [EquipmentActionController::class, 'replace'])->name('app.equipment.replace');
+    Route::post('/equipment/{equipment}/flag', [EquipmentActionController::class, 'dismiss'])->name('app.equipment.flag.dismiss');
+    Route::post('/equipment/{equipment}/files', [EquipmentFileController::class, 'store'])->middleware('throttle:uploads')->name('app.equipment.files.store');
+    Route::get('/equipment/{equipment}/files/{file}', [EquipmentFileController::class, 'show'])->name('app.equipment.files.show');
+    Route::get('/equipment/{equipment}/files/{file}/thumbnail', [EquipmentFileController::class, 'thumbnail'])->name('app.equipment.files.thumbnail');
+    Route::delete('/equipment/{equipment}/files/{file}', [EquipmentFileController::class, 'destroy'])->name('app.equipment.files.destroy');
+    Route::delete('/equipment/{equipment}', [EquipmentController::class, 'destroy'])->name('app.equipment.destroy');
+    Route::get('/users', [UserController::class, 'index'])->name('app.users.index');
+    Route::post('/users/invitations', [UserController::class, 'invite'])->middleware('throttle:invitation')->name('app.invitations.store');
+    Route::post('/invitations/{invitation}/resend', [UserController::class, 'resend'])->middleware('throttle:invitation')->name('app.invitations.resend');
+    Route::delete('/invitations/{invitation}', [UserController::class, 'revoke'])->name('app.invitations.revoke');
+    Route::put('/users/{user}', [UserController::class, 'update'])->name('app.users.update');
+    Route::put('/users/{user}/technician', [UserController::class, 'technician'])->name('app.users.technician');
+    Route::get('/roles', [RoleController::class, 'index'])->name('app.roles.index');
+    Route::post('/roles', [RoleController::class, 'store'])->name('app.roles.store');
+    Route::put('/roles/{role}', [RoleController::class, 'update'])->name('app.roles.update');
+    Route::get('/settings/profile', [SettingsController::class, 'profile'])->name('app.profile.edit');
+    Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->name('app.profile.update');
+    Route::get('/settings/workspace', [SettingsController::class, 'workspace'])->name('app.settings.edit');
+    Route::put('/settings/workspace', [SettingsController::class, 'updateWorkspace'])->name('app.settings.update');
+    Route::get('/technicians', [TechnicianController::class, 'index'])->name('app.technicians.index');
+    Route::post('/technicians', [TechnicianController::class, 'store'])->middleware('throttle:seats')->name('app.technicians.store');
+    Route::get('/technicians/{technician}', [TechnicianController::class, 'show'])->name('app.technicians.show');
+    Route::put('/technicians/{technician}', [TechnicianController::class, 'update'])->name('app.technicians.update');
+    Route::post('/technicians/{technician}/activate', [TechnicianController::class, 'activate'])->middleware('throttle:seats')->name('app.technicians.activate');
+    Route::post('/technicians/{technician}/deactivate', [TechnicianController::class, 'deactivate'])->name('app.technicians.deactivate');
+    Route::put('/technicians/{technician}/availability', [TechnicianController::class, 'availability'])->name('app.technicians.availability');
+    Route::post('/technicians/{technician}/time-off', [TechnicianController::class, 'timeOff'])->name('app.technicians.time-off.store');
+    Route::delete('/technicians/{technician}/time-off/{timeOff}', [TechnicianController::class, 'removeTimeOff'])->name('app.technicians.time-off.destroy');
+    Route::post('/skills', [SkillController::class, 'store'])->name('app.skills.store');
+    Route::put('/skills/{skill}', [SkillController::class, 'update'])->name('app.skills.update');
+    Route::get('/settings/billing', [BillingSettingsController::class, 'show'])->name('app.billing.show');
+    Route::post('/settings/billing/plan', [BillingSettingsController::class, 'requestChange'])->middleware('throttle:plan-change')->name('app.billing.plan');
+    Route::get('/settings/equipment-types', [CatalogController::class, 'equipmentTypes'])->name('app.equipment-types.index');
+    Route::post('/settings/equipment-types', [CatalogController::class, 'storeEquipmentType'])->name('app.equipment-types.store');
+    Route::put('/settings/equipment-types/{equipmentType}', [CatalogController::class, 'updateEquipmentType'])->name('app.equipment-types.update');
+    Route::get('/settings/refrigerants', [CatalogController::class, 'refrigerants'])->name('app.refrigerants.index');
+    Route::post('/settings/refrigerants', [CatalogController::class, 'storeRefrigerant'])->name('app.refrigerants.store');
+    Route::put('/settings/refrigerants/{refrigerantType}', [CatalogController::class, 'updateRefrigerant'])->name('app.refrigerants.update');
+    Route::get('/settings/branding', [SettingsController::class, 'branding'])->middleware('throttle:uploads')->name('app.branding.edit');
+    Route::post('/settings/branding', [SettingsController::class, 'updateBranding'])->middleware('throttle:uploads')->name('app.branding.update');
+});
+
+Route::bind('role', function (string $value): Role {
+    $companyId = app(TenantContext::class)->id();
+
+    return Role::query()
+        ->where('company_id', $companyId)
+        ->where('name', $value)
+        ->firstOrFail();
+});

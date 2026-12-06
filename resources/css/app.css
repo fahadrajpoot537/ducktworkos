@@ -1,0 +1,127 @@
+@import 'tailwindcss';
+
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/latin-700.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../**/*.{blade.php,vue,ts}';
+
+/*
+ * Brand defaults. Company branding overrides these variables at runtime.
+ * Keep the fallback hex values aligned with config/unitledger.php brand.
+ * Yellow text on white fails WCAG AA, so accent is for fills, indicators,
+ * and focus rings. Put navy text on yellow and white text on navy.
+ */
+:root {
+    --brand-navy: #011441;
+    --brand-yellow: #fec506;
+    --brand-white: #ffffff;
+    --brand-black: #000000;
+    --brand-primary: var(--brand-navy);
+    --brand-accent: var(--brand-yellow);
+    --brand-canvas: #f7f8fa;
+    --brand-surface: #ffffff;
+    --brand-ink: #000000;
+    --brand-muted: #3f4a63;
+    --brand-line: #e4e7ee;
+    --brand-success: #0f7a4a;
+    --brand-warning: #8a5a00;
+    --brand-danger: #b42318;
+    --brand-info: #1d4f91;
+    --brand-navy-700: #062568;
+    --brand-navy-800: #021a52;
+    --brand-gold-700: #8a6900;
+}
+
+.dark {
+    --brand-canvas: #070d1f;
+    --brand-surface: #0d1733;
+    --brand-ink: #ffffff;
+    --brand-muted: #c5cbe0;
+    --brand-line: #243056;
+}
+
+@theme inline {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --color-brand: var(--brand-navy);
+    --color-brand-700: var(--brand-navy-700);
+    --color-brand-800: var(--brand-navy-800);
+    --color-accent: var(--brand-yellow);
+    --color-accent-700: var(--brand-gold-700);
+    --color-canvas: var(--brand-canvas);
+    --color-surface: var(--brand-surface);
+    --color-ink: var(--brand-ink);
+    --color-muted: var(--brand-muted);
+    --color-line: var(--brand-line);
+    --color-success: var(--brand-success);
+    --color-warning: var(--brand-warning);
+    --color-danger: var(--brand-danger);
+    --color-info: var(--brand-info);
+    --default-ring-color: var(--brand-yellow);
+}
+
+@layer base {
+    html {
+        font-family: var(--font-sans);
+        max-width: 100%;
+        overflow-x: clip;
+    }
+
+    body {
+        max-width: 100%;
+        overflow-x: clip;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--brand-yellow);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            scroll-behavior: auto !important;
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+}
+
+.brand-panel {
+    background-color: var(--brand-navy);
+    background-image:
+        radial-gradient(circle at 18% 18%, rgb(254 197 6 / 0.18), transparent 36%),
+        linear-gradient(135deg, rgb(255 255 255 / 0.05) 25%, transparent 25%),
+        linear-gradient(225deg, rgb(255 255 255 / 0.05) 25%, transparent 25%);
+    background-size: auto, 28px 28px, 28px 28px;
+    background-position: center, 0 0, 14px 14px;
+}
+
+#nprogress {
+    pointer-events: none;
+}
+
+#nprogress .bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1031;
+    width: 100%;
+    height: 2px;
+    background: var(--brand-yellow);
+}
+
+#nprogress .peg {
+    position: absolute;
+    right: 0;
+    display: block;
+    width: 100px;
+    height: 100%;
+    box-shadow: 0 0 10px var(--brand-yellow), 0 0 5px var(--brand-yellow);
+    opacity: 1;
+    transform: rotate(3deg) translate(0, -4px);
+}

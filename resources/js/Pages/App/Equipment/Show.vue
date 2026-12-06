@@ -1,0 +1,193 @@
+<script lang="ts">
+import AppLayout from '@/Layouts/AppLayout.vue';
+
+export default { layout: AppLayout };
+</script>
+
+<script setup lang="ts">
+import Badge from '@/Components/ui/Badge.vue';
+import Breadcrumbs from '@/Components/ui/Breadcrumbs.vue';
+import Button from '@/Components/ui/Button.vue';
+import ConfirmDialog from '@/Components/ui/ConfirmDialog.vue';
+import FormErrors from '@/Components/ui/FormErrors.vue';
+import Input from '@/Components/ui/Input.vue';
+import SectionError from '@/Components/ui/SectionError.vue';
+import Select from '@/Components/ui/Select.vue';
+import { Deferred, Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+
+const props = defineProps<{
+    equipment: {
+        ulid: string;
+        unit_tag: string | null;
+        manufacturer: string;
+        model: string | null;
+        serial_number: string | null;
+        tonnage: string | null;
+        refrigerant_type: string | null;
+        install_date: string | null;
+        warranty_expiry: string | null;
+        warranty: string;
+        qr_token: string;
+        status: string;
+        replacement_flag: string;
+        reasons: string[];
+        dismissed_until: string | null;
+        location: { ulid: string | null; label: string | null };
+        customer: { ulid: string | null; name: string | null };
+        type: string | null;
+    };
+    timeline?: { data: Array<{ ulid: string; event_type: string; occurred_at: string | null; summary: string; is_failure: boolean; corrected: boolean }>; next_cursor: string | null };
+    files?: Array<{ ulid: string; kind: string; original_name: string; mime: string; size_bytes: number }>;
+    contacts?: Array<{ ulid: string; name: string; email: string | null; phone: string | null; primary: boolean }>;
+}>();
+
+const page = usePage();
+const tab = ref<'overview' | 'history' | 'files' | 'qr'>('overview');
+const confirmQr = ref(false);
+const can = computed(() => page.props.auth.can);
+const form = useForm({
+    manufacturer: props.equipment.manufacturer,
+    model: props.equipment.model ?? '',
+    serial_number: props.equipment.serial_number ?? '',
+    tonnage: props.equipment.tonnage ?? '',
+    refrigerant_type: props.equipment.refrigerant_type ?? '',
+    install_date: props.equipment.install_date ?? '',
+    warranty_expiry: props.equipment.warranty_expiry ?? '',
+    status: props.equipment.status,
+});
+const move = useForm({ location_ulid: '', reason: '' });
+const reason = useForm({ reason: '' });
+const replacement = useForm({ reason: '', manufacturer: props.equipment.manufacturer, model: props.equipment.model ?? '', serial_number: '', unit_tag: props.equipment.unit_tag ?? '' });
+const dismissal = useForm({ reason: '', until: '' });
+const history = useForm({ event_type: 'note', occurred_at: '', summary: '', is_failure: false, corrects_ulid: '' });
+const upload = useForm<{ kind: string; file: File | null }>({ kind: 'photo', file: null });
+
+function save(): void {
+    form.put(`/app/equipment/${props.equipment.ulid}`);
+}
+
+function reload(section: 'timeline' | 'files' | 'contacts'): void {
+    router.reload({ only: [section] });
+}
+</script>
+
+<template>
+    <Head :title="equipment.manufacturer" />
+    <Breadcrumbs :items="[
+        { label: equipment.customer.name ?? 'Customer', href: equipment.customer.ulid ? `/app/customers/${equipment.customer.ulid}` : '/app/customers' },
+        { label: equipment.location.label ?? 'Location', href: equipment.location.ulid ? `/app/locations/${equipment.location.ulid}` : '/app/equipment' },
+        { label: equipment.unit_tag || equipment.manufacturer },
+    ]" />
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-ink">{{ equipment.unit_tag || equipment.manufacturer }} {{ equipment.model }}</h1>
+        <div class="flex flex-wrap gap-2">
+            <Badge>{{ equipment.warranty.replaceAll('_', ' ') }}</Badge>
+            <Badge tone="accent">{{ equipment.replacement_flag }}</Badge>
+        </div>
+    </div>
+    <p v-for="line in equipment.reasons" :key="line" class="mt-2 text-sm text-muted">{{ line }}</p>
+    <p v-if="equipment.dismissed_until" class="text-sm text-muted">Snoozed until {{ equipment.dismissed_until }}</p>
+    <div class="mt-4 flex gap-2 overflow-x-auto">
+        <button v-for="item in ['overview', 'history', 'files', 'qr']" :key="item" type="button" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="tab === item ? 'bg-brand text-white' : 'bg-surface text-ink ring-1 ring-line'" @click="tab = item as typeof tab">{{ item }}</button>
+    </div>
+
+    <form v-if="tab === 'overview'" class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
+        <FormErrors class="sm:col-span-2" :errors="form.errors" />
+        <Input id="manufacturer" v-model="form.manufacturer" label="Manufacturer" :error="form.errors.manufacturer" />
+        <Input id="model" v-model="form.model" label="Model" :error="form.errors.model" />
+        <Input id="serial_number" v-model="form.serial_number" label="Serial number" :error="form.errors.serial_number" />
+        <Input id="tonnage" v-model="form.tonnage" label="Tonnage" :error="form.errors.tonnage" />
+        <Input id="refrigerant_type" v-model="form.refrigerant_type" label="Refrigerant" :error="form.errors.refrigerant_type" />
+        <Select id="status" v-model="form.status" label="Status" :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'needs_service', label: 'Needs service' }, { value: 'decommissioned', label: 'Decommissioned' }, { value: 'replaced', label: 'Replaced' }, { value: 'retired', label: 'Retired' }]" />
+        <Input id="install_date" v-model="form.install_date" label="Install date" type="date" :error="form.errors.install_date" />
+        <Input id="warranty_expiry" v-model="form.warranty_expiry" label="Warranty expiry" type="date" :error="form.errors.warranty_expiry" />
+        <div class="sm:col-span-2"><Button type="submit" :disabled="form.processing">Save</Button></div>
+    </form>
+
+    <div v-if="tab === 'overview' && can.includes('equipment.move')" class="mt-8 grid gap-3 sm:grid-cols-2">
+        <form class="rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="move.post(`/app/equipment/${equipment.ulid}/move`)">
+            <FormErrors :errors="move.errors" />
+            <Input id="location_ulid" v-model="move.location_ulid" label="Move to location code" :error="move.errors.location_ulid" />
+            <Input id="move_reason" v-model="move.reason" label="Reason" :error="move.errors.reason" />
+            <Button class="mt-3" type="submit" :disabled="move.processing">Move</Button>
+        </form>
+        <form v-if="can.includes('equipment.decommission')" class="rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="reason.post(`/app/equipment/${equipment.ulid}/decommission`)">
+            <FormErrors :errors="reason.errors" />
+            <Input id="decommission_reason" v-model="reason.reason" label="Decommission reason" :error="reason.errors.reason" />
+            <Button class="mt-3" variant="danger" type="submit" :disabled="reason.processing">Decommission</Button>
+        </form>
+        <form v-if="can.includes('equipment.update')" class="rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="reason.post(`/app/equipment/${equipment.ulid}/reactivate`)">
+            <Input id="reactivate_reason" v-model="reason.reason" label="Reactivate reason" :error="reason.errors.reason" />
+            <Button class="mt-3" type="submit" :disabled="reason.processing">Reactivate</Button>
+        </form>
+        <form v-if="can.includes('equipment.replace')" class="rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="replacement.post(`/app/equipment/${equipment.ulid}/replace`)">
+            <FormErrors :errors="replacement.errors" />
+            <Input id="replacement_manufacturer" v-model="replacement.manufacturer" label="New manufacturer" :error="replacement.errors.manufacturer" />
+            <Input id="replacement_serial" v-model="replacement.serial_number" label="New serial" :error="replacement.errors.serial_number" />
+            <Input id="replacement_reason" v-model="replacement.reason" label="Reason" :error="replacement.errors.reason" />
+            <Button class="mt-3" type="submit" :disabled="replacement.processing">Replace unit</Button>
+        </form>
+        <form v-if="can.includes('equipment.dismiss-flag')" class="rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="dismissal.post(`/app/equipment/${equipment.ulid}/flag`)">
+            <FormErrors :errors="dismissal.errors" />
+            <Input id="dismiss_reason" v-model="dismissal.reason" label="Why snooze this flag" :error="dismissal.errors.reason" />
+            <Input id="dismiss_until" v-model="dismissal.until" label="Until" type="date" :error="dismissal.errors.until" />
+            <Button class="mt-3" type="submit" :disabled="dismissal.processing">Snooze flag</Button>
+        </form>
+    </div>
+
+    <section v-if="tab === 'history'" class="mt-6">
+        <SectionError @retry="reload('timeline')">
+            <Deferred data="timeline">
+                <template #fallback><p class="text-sm text-muted">Loading history…</p></template>
+                <form v-if="can.includes('equipment.history.add')" class="mb-4 grid gap-3 rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="history.post(`/app/equipment/${equipment.ulid}/events`)">
+                    <FormErrors :errors="history.errors" />
+                    <Select id="event_type" v-model="history.event_type" label="Type" :options="['note','visit','repair','maintenance','correction'].map((value) => ({ value, label: value }))" />
+                    <Input id="occurred_at" v-model="history.occurred_at" label="When" type="datetime-local" :error="history.errors.occurred_at" />
+                    <Input id="summary" v-model="history.summary" label="Summary" :error="history.errors.summary" />
+                    <Input v-if="history.event_type === 'correction'" id="corrects_ulid" v-model="history.corrects_ulid" label="Original event code" :error="history.errors.corrects_ulid" />
+                    <label class="text-sm"><input v-model="history.is_failure" type="checkbox" class="mr-2">This was a failure</label>
+                    <Button type="submit" :disabled="history.processing">Add event</Button>
+                </form>
+                <p v-if="!timeline?.data.length" class="text-sm text-muted">No service history yet.</p>
+                <ol class="space-y-3">
+                    <li v-for="event in timeline?.data ?? []" :key="event.ulid" class="rounded-xl bg-surface p-4 ring-1 ring-line">
+                        <p class="text-sm font-semibold text-ink">{{ event.event_type }} <span v-if="event.corrected" class="text-muted">corrected</span></p>
+                        <p class="text-sm text-ink">{{ event.summary }}</p>
+                        <p class="text-xs text-muted">{{ event.occurred_at }}</p>
+                    </li>
+                </ol>
+                <button v-if="timeline?.next_cursor" type="button" class="mt-4 text-sm font-semibold text-brand" @click="router.get(`/app/equipment/${equipment.ulid}`, { cursor: timeline.next_cursor }, { only: ['timeline'], preserveState: true, preserveScroll: true })">Load more</button>
+            </Deferred>
+        </SectionError>
+    </section>
+
+    <section v-if="tab === 'files'" class="mt-6">
+        <SectionError @retry="reload('files')">
+            <Deferred data="files">
+                <template #fallback><p class="text-sm text-muted">Loading files…</p></template>
+                <form v-if="can.includes('equipment.files.upload')" class="mb-4 rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="upload.post(`/app/equipment/${equipment.ulid}/files`)">
+                    <FormErrors :errors="upload.errors" />
+                    <Select id="kind" v-model="upload.kind" label="Kind" :options="[{ value: 'photo', label: 'Photo' }, { value: 'document', label: 'Document' }, { value: 'nameplate', label: 'Nameplate' }]" />
+                    <input class="mt-3 block text-sm" type="file" @change="upload.file = ($event.target as HTMLInputElement).files?.[0] ?? null">
+                    <p v-if="upload.errors.file" class="mt-1 text-sm text-red-700">{{ upload.errors.file }}</p>
+                    <Button class="mt-3" type="submit" :disabled="upload.processing">Upload</Button>
+                </form>
+                <p v-if="!files?.length" class="text-sm text-muted">No files yet.</p>
+                <ul class="space-y-3">
+                    <li v-for="file in files ?? []" :key="file.ulid" class="flex items-center justify-between rounded-xl bg-surface p-3 ring-1 ring-line">
+                        <a :href="`/app/equipment/${equipment.ulid}/files/${file.ulid}`" class="text-sm font-semibold text-brand">{{ file.original_name }}</a>
+                        <img :src="`/app/equipment/${equipment.ulid}/files/${file.ulid}/thumbnail`" alt="" class="h-12 w-12 rounded object-cover" loading="lazy">
+                    </li>
+                </ul>
+            </Deferred>
+        </SectionError>
+    </section>
+
+    <section v-if="tab === 'qr'" class="mt-6">
+        <img :src="`/app/equipment/${equipment.ulid}/qr`" alt="QR label" class="h-48 w-48 bg-white p-2" width="192" height="192">
+        <p class="mt-2 font-mono text-xs text-muted">{{ equipment.qr_token.slice(0, 8) }}</p>
+        <Button v-if="can.includes('equipment.regenerate-qr')" class="mt-4" variant="danger" @click="confirmQr = true">Regenerate QR</Button>
+        <ConfirmDialog :open="confirmQr" title="Regenerate this QR code?" body="The printed code stops working immediately." @close="confirmQr = false" @confirm="router.post(`/app/equipment/${equipment.ulid}/qr`)" />
+    </section>
+</template>

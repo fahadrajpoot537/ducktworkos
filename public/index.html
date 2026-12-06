@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DuctWorkOs – Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap">
+<style>
+:root{--navy:#011441;--yellow:#FCCA14;--sky:#E8F3FC;--slate:#64748B;--mute:#94A3B8;--ink2:#475569;--white:#fff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Poppins',system-ui,sans-serif;color:var(--navy);background:var(--sky)}
+a{color:inherit;text-decoration:none}
+button{font:inherit;border:0;cursor:pointer;color:inherit}
+.app{display:flex;min-height:2048px;position:relative;padding-left:256px}
+.side{position:absolute;left:0;top:0;bottom:0;width:256px;background:var(--navy);padding:24px 16px}
+.brand{display:flex;align-items:center;justify-content:space-between;padding:0 8px;height:42px;margin-bottom:32px;color:#fff;font-size:20px;font-weight:300}
+.brand b{display:inline-block;width:50px;height:34px;margin-right:2px;vertical-align:middle;background:linear-gradient(135deg,#fff 0 45%,var(--yellow) 45%);clip-path:polygon(0 0,60% 0,100% 50%,60% 100%,0 100%)}
+.brand i{font-style:normal;color:var(--sky);font-size:14px}
+.nav{display:flex;flex-direction:column;gap:6px}
+.nav a{display:flex;align-items:center;gap:14px;height:40px;padding:0 14px;border-radius:12px;font-size:14px;color:var(--sky)}
+.nav a.on{height:44px;background:#0A1E4D;color:#fff;font-weight:500;letter-spacing:.35px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.ic{width:16px;height:16px;border:1.7px solid var(--sky);border-radius:5px;opacity:.7;flex:none;margin:0 2px}
+.on .ic{border:0;opacity:1;background:conic-gradient(var(--yellow) 0 0);width:16px;height:16px;border-radius:2px;-webkit-mask:linear-gradient(#000 0 0) 0 0/6px 6px,linear-gradient(#000 0 0) 100% 0/6px 6px,linear-gradient(#000 0 0) 0 100%/6px 6px,linear-gradient(#000 0 0) 100% 100%/6px 6px;-webkit-mask-repeat:no-repeat;mask:linear-gradient(#000 0 0) 0 0/6px 6px,linear-gradient(#000 0 0) 100% 0/6px 6px,linear-gradient(#000 0 0) 0 100%/6px 6px,linear-gradient(#000 0 0) 100% 100%/6px 6px;mask-repeat:no-repeat}
+.main{flex:1;min-width:0}
+.top{height:64px;background:#fff;border-bottom:1px solid rgba(232,243,252,.6);display:flex;justify-content:space-between;align-items:center;padding:0 32px}
+.search{width:320px;height:37px;background:var(--sky);border-radius:12px;padding:8px 16px 7px 40px;font-size:14px;color:var(--mute);position:relative}
+.search:before{content:"";position:absolute;left:15px;top:12px;width:11px;height:11px;border:1.5px solid var(--mute);border-radius:50%}
+.user{display:flex;align-items:center;font-weight:600;font-size:14px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--navy);color:var(--yellow);display:grid;place-items:center;font-weight:700;margin-left:12px;box-shadow:0 0 0 2px #fff,0 1px 2px rgba(0,0,0,.05)}
+.wrap{padding:32px;display:flex;flex-direction:column;gap:24px}
+.head{display:flex;justify-content:space-between;align-items:center;height:76px}
+h1{font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.75px}
+.bar{width:40px;height:4px;background:var(--yellow);border-radius:9999px;margin:8px 0}
+.sub{font-size:14px;line-height:20px;color:var(--slate)}
+.btns{display:flex;gap:10px}
+.btn{height:36px;padding:0 20px;border-radius:9999px;background:var(--navy);color:#fff;font-weight:700;font-size:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.btn.y{background:var(--yellow);color:var(--navy)}
+.card{background:#fff;border:1px solid var(--sky);box-shadow:0 1px 2px rgba(0,0,0,.05);border-radius:16px}
+.metrics{display:flex;gap:16px;height:160px}
+.m{flex:1;padding:20px;border-top:6px solid var(--yellow);display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.m .r{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:14px}
+.m .ico{width:32px;height:32px;border-radius:12px;background:var(--navy);display:grid;place-items:center;flex:none}
+.m .ico:after{content:"";width:12px;height:12px;background:var(--yellow);border-radius:3px}
+.m .n{font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.75px}
+.pill{display:inline-flex;align-items:center;justify-content:center;border-radius:9999px;padding:4px 12px;font-size:12px;font-weight:600;background:var(--sky);width:fit-content;text-align:center}
+.pill.y{background:var(--yellow);font-weight:700}.pill.n{background:var(--navy);color:#fff}
+.pill.big{width:105px;height:40px;font-size:11px;line-height:16px;padding:0 10px}
+.row2{display:flex;position:relative;height:631px}
+.sched{width:714px;padding:24px;position:relative}
+.sh{display:flex;justify-content:space-between;align-items:flex-start;height:62px}
+.sh .l{display:flex;gap:14px}
+.sq{width:40px;height:40px;border-radius:12px;background:var(--sky);display:grid;place-items:center}
+.sq:after{content:"";width:16px;height:16px;border:1.7px solid var(--navy);border-radius:3px}
+h2{font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.5px}
+.sm{font-size:12px;line-height:16px;color:var(--slate)}
+.btn.cal{display:flex;align-items:center;gap:8px;height:36px}
+.legend{margin:4px 0 0 auto;width:368px;height:31px;border:1px solid var(--sky);border-radius:9999px;display:flex;align-items:center;padding:0 16px;gap:16px;font-size:11px;font-weight:600}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.tl{position:relative;margin-top:12px;height:388px}
+.th{height:29px;border-bottom:1px solid var(--sky);position:relative;font-size:12px}
+.th b{position:absolute;left:8px;font-weight:700}
+.th span{position:absolute;top:0;width:99.6px;text-align:center;font-weight:600;color:#334155}
+.th span.now{color:var(--navy);font-weight:700}
+.nowp{position:absolute;left:28.4%;top:-28px;background:var(--yellow);border-radius:9999px;padding:2px 10px;font-size:10px;font-weight:900}
+.tr{position:relative;border-top:1px solid var(--sky)}
+.tr:first-of-type{border-top:0}
+.tech{position:absolute;left:4px;display:flex;align-items:center;font-size:12px}
+.tech .c{width:40px;height:40px;border-radius:50%;background:var(--sky);display:grid;place-items:center;font-weight:700;margin-right:12px}
+.tech small{display:block;font-size:11px;color:var(--slate);font-weight:400;margin-top:1px}
+.tech b{font-weight:700}
+.ev{position:absolute;width:191px;height:61px;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;font-size:11px;font-weight:500;z-index:2}
+.ev b{font-size:12px;font-weight:700;display:block}
+.ev.a{left:170px;background:var(--sky);border-left:4px solid var(--navy)}
+.ev.b{left:369px}
+.ev.ip{background:var(--yellow);font-weight:600}
+.ev.pe{background:#fff;border:1px dashed var(--navy);color:var(--ink2)}
+.ev.as{background:var(--navy);color:var(--sky)}.ev.as b{color:#fff}
+.ev u{position:absolute;right:12px;bottom:12px;width:12px;height:12px;border-radius:50%;background:var(--navy)}
+.ev u.o{background:transparent;border:2px solid var(--navy)}
+.ev.as u{background:#fff;border-radius:50% 50% 3px 3px}
+.gl{position:absolute;left:68.17%;top:0;bottom:0;width:2px;background:var(--yellow);z-index:1}
+.gl:before{content:"";position:absolute;left:-3px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 2px #fff}
+.un{position:absolute;left:24px;right:24px;bottom:24px;height:60px;border-radius:16px;background:var(--sky);display:flex;align-items:center;padding:0 20px;font-size:12px;font-weight:500;color:#334155}
+.un .c{width:32px;height:32px;border-radius:50%;background:#fff;margin-right:12px}
+.un b{font-weight:700;color:var(--navy)}
+.un .d{width:1.5px;height:16px;background:var(--sky);margin:0 12px 0 12px;background:#cfe0ee}
+.un .vb{margin-left:auto;background:#fff;border:1px solid var(--sky);border-radius:12px;height:34px;padding:0 16px;font-weight:700;color:var(--navy)}
+.att{position:absolute;left:738px;width:222px;height:631px;padding:24px}
+.att .h{display:flex;justify-content:space-between;align-items:center;height:40px;margin-bottom:16px}
+.att h3,.ch{font-size:16px;line-height:24px;font-weight:700}
+.cnt{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.it{display:flex;margin-bottom:16px}
+.it:before{content:"";flex:none;width:12px;height:12px;border:2px solid var(--yellow);border-radius:2px;margin:4px 0 0}
+.it div{padding-left:12px;max-width:150px}
+.it b,.li b{display:block;font-size:12px;line-height:16px;font-weight:700}
+.it span,.li span{display:block;font-size:11px;line-height:16px;color:var(--slate);margin-top:2px}
+.grid3{display:flex;gap:24px}
+.grid3>.card{flex:1;padding:24px;height:310px;min-width:0}
+.ch{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--sky);margin-bottom:16px}
+.ch a{font-size:12px;font-weight:700;border-bottom:2px solid var(--yellow);line-height:16px;padding-bottom:2px}
+.ch a.u{border:0;text-decoration:underline;padding:0}
+.donut{display:flex;align-items:center;height:164px;margin-top:24px;position:relative;margin-top:8px}
+.dn{width:144px;height:144px;border-radius:50%;background:conic-gradient(var(--navy) 0 50.8%,var(--yellow) 0 62.3%,#5E6E82 0 85.3%,#E2EAF4 0 100%);-webkit-mask:radial-gradient(circle,transparent 51px,#000 52px);mask:radial-gradient(circle,transparent 51px,#000 52px);flex:none}
+.dc{position:absolute;left:0;width:144px;text-align:center;top:50%;transform:translateY(-50%)}
+.dc b{font-size:24px;font-weight:900;line-height:24px;display:block}.dc span{font-size:12px;font-weight:500;color:var(--slate);display:block;margin-top:4px}
+.lg{margin-left:24px;display:flex;flex-direction:column;gap:12px;font-size:12px;font-weight:600;line-height:16px}
+.lg div{display:flex;gap:10px;width:90px}.lg i{width:12px;height:12px;border-radius:2px;flex:none;margin-top:2px}
+.bars{display:flex;align-items:flex-end;justify-content:space-between;gap:6.4px;height:120px;padding:0 8px;margin-top:28px;position:relative}
+.bars i{width:14px;background:var(--navy);border-radius:2px 2px 0 0;display:block}
+.bars:before{content:"";position:absolute;left:0;right:0;top:16px;border-top:2px dashed var(--sky)}
+.note{font-size:12px;line-height:20px;color:var(--slate);margin-top:16px}
+.ar{display:flex;flex-direction:column;gap:16px;padding-top:4px}
+.ar div div{display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px}
+.pb{height:10px;background:var(--sky);border-radius:9999px;overflow:hidden}.pb i{display:block;height:100%;border-radius:9999px;background:var(--navy)}.pb i.y{background:var(--yellow)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{font-size:11px;font-weight:700;letter-spacing:.55px;text-transform:uppercase;color:var(--mute);text-align:right;padding:1px 1px 8px;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:11px 1px 12px;text-align:right;color:var(--ink2);border-top:1px solid var(--sky);vertical-align:middle}
+td:first-child{font-weight:700;color:var(--navy);line-height:16px;padding-right:8px;width:89px}
+tr:first-child td{border-top:0}
+.mg{display:inline-block;background:var(--navy);color:#fff;font-size:10px;font-weight:700;line-height:16px;padding:2px 10px;border-radius:9999px}.mg.y{background:var(--yellow);color:var(--navy);font-weight:800}
+.pipe{display:flex;gap:10px}
+.pc{flex:1;height:94px;border-radius:12px;padding:11px 12px;background:var(--sky);color:var(--slate)}
+.pc small{display:block;font-size:9px;line-height:14px;font-weight:700;letter-spacing:.45px}
+.pc b{display:block;font-size:24px;line-height:32px;font-weight:800;color:var(--navy);margin-top:8px}
+.pc span{font-size:11px;font-weight:600;color:var(--ink2)}
+.pc.d{background:var(--navy);color:var(--sky)}.pc.d b{color:#fff}.pc.d span{color:var(--sky);font-weight:400}
+.pc.y{background:var(--yellow);color:#78350F}.pc.y span{font-weight:700;color:var(--navy)}
+.pg{margin-top:12px}.pg div{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:4px}
+.team{display:flex;flex-direction:column;gap:14px;padding-top:4px}
+.team div div{display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:4px}
+.team .pb{height:8px}
+.foot{font-size:11px;color:var(--mute);margin-top:16px}
+.grid3.l3>.card{height:324px}
+.sub-card{background:var(--navy);border-color:var(--navy);color:#fff}
+.sub-card .ch{color:#fff;border-color:rgba(51,65,85,.6)}
+.tag{background:var(--yellow);color:var(--navy);font-size:11px;font-weight:900;border-radius:9999px;padding:2px 10px}
+.sub-card p{font-size:12px;font-weight:500;color:var(--sky);margin-top:9px}
+.sub-card .big{font-size:24px;line-height:30px;font-weight:800;margin-top:5px;color:#fff}
+.sub-card .t{font-size:11px;line-height:18px;color:var(--mute);margin-top:6px}
+.sub-card .pb{background:#334155;height:8px}.sub-card .pb i{background:var(--yellow)}
+.sub-card .sf{position:absolute;left:24px;right:24px;bottom:24px;font-size:12px}
+.sub-card .sf div{display:flex;justify-content:space-between;font-weight:600;color:var(--sky);margin-bottom:6px}.sub-card .sf b{font-weight:700}
+.li{display:flex;margin-bottom:14px}.li:before{content:"";flex:none;width:10px;height:10px;background:var(--yellow);border-radius:2px;margin-top:4px}
+.li div{padding-left:12px}.li span{color:var(--mute)}.eq .li span{color:var(--slate)}
+@media(max-width:1100px){.app{padding-left:0}.side{display:none}.metrics,.grid3,.row2{flex-direction:column;height:auto}.metrics{height:auto}.sched,.att{position:static;width:auto;height:auto;margin-bottom:24px;overflow-x:auto}.un{position:static;margin-top:24px}.grid3>.card{height:auto}.head{flex-direction:column;align-items:flex-start;height:auto;gap:16px}.btns{flex-wrap:wrap}.tl{overflow-x:auto;min-width:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+ <div class="brand"><span><b></b>DuctWorkOs</span><i>‹</i></div>
+ <nav class="nav">
+  <a class="on" href="#"><span class="ic"></span>Dashboard</a>
+  <a href="#"><span class="ic"></span>Customers</a><a href="#"><span class="ic"></span>Technicians</a>
+  <a href="#"><span class="ic"></span>Users</a><a href="#"><span class="ic"></span>Billing</a>
+  <a href="#"><span class="ic"></span>Roles</a><a href="#"><span class="ic"></span>Company</a>
+  <a href="#"><span class="ic"></span>Settings</a><a href="#"><span class="ic"></span>Branding</a>
+ </nav>
+</aside>
+<div class="main">
+ <header class="top"><div class="search">Search</div><div class="user">Ductworkos<span class="av">U</span></div></header>
+ <div class="wrap">
+  <div class="head">
+   <div><h1>Workspace</h1><div class="bar"></div><p class="sub">A snapshot of this company.</p></div>
+   <div class="btns"><button class="btn y">Sample data</button><button class="btn">New customer</button><button class="btn">Add technician</button><button class="btn">Send invitation</button></div>
+  </div>
+  <section class="metrics">
+   <div class="card m"><div class="r">Customers<span class="ico"></span></div><div class="n">128</div><span class="pill big">+6 this month</span></div>
+   <div class="card m"><div class="r">Locations<span class="ico"></span></div><div class="n">214</div><span class="pill big" style="height:53px;font-size:10px;line-height:15px;padding:0 24px">3 per customer avg</span></div>
+   <div class="card m"><div class="r">Equipment<span class="ico"></span></div><div class="n">436</div><span class="pill y">12 flagged</span></div>
+   <div class="card m"><div class="r">Users<span class="ico"></span></div><div class="n">9</div><span class="pill">1 invite open</span></div>
+   <div class="card m"><div class="r">Technicians<span class="ico"></span></div><div class="n">12</div><span class="pill" style="font-size:11px;line-height:16px;height:40px;padding:4px 25px 4px 12px;justify-content:flex-start;text-align:left;width:99px">3 available today</span></div>
+   <div class="card m"><div class="r" style="line-height:18px">Active<br>seats<span class="ico"></span></div><div class="n">12</div><span class="pill n">No cap</span></div>
+  </section>
+  <section class="row2">
+   <div class="card sched">
+    <div class="sh"><div class="l"><span class="sq"></span><div><h2>Today's Schedule</h2><p class="sm">Track your team's tasks and keep projects on schedule.</p></div></div><button class="btn cal">▭ Open Calendar ›</button></div>
+    <div class="legend"><span><i style="background:#011441"></i>Assigned</span><span><i style="background:var(--yellow)"></i>In Progress</span><span><i style="border:2px solid var(--navy)"></i>Completed</span><span><i style="background:#5E6E82"></i>Pending</span></div>
+    <div class="tl">
+     <div class="th"><b>Technician</b>
+      <span style="left:166px">◷ 7 AM</span><span style="left:265px">◷ 8 AM</span><span class="now" style="left:365px">◷ 9 AM</span><span style="left:464px">◷ 10 AM</span><span style="left:564px">◷ 11 AM</span>
+      <div class="nowp">Now</div></div>
+     <div class="tr" style="height:88.5px"><div class="tech" style="top:24px"><span class="c">T1</span><div><b>Technician 1</b><small>2 jobs</small></div></div>
+      <div class="ev a" style="top:15px"><b>Semi-annual RTU PM</b>◷ 7 – 9 AM · Completed<u></u></div><div class="ev b ip" style="top:15px"><b>No-cool repair</b>◷ 9 – 11 AM · In Progress<u class="o"></u></div></div>
+     <div class="tr" style="height:89.5px"><div class="tech" style="top:25px"><span class="c">T2</span><div><b>Technician 2</b><small>2 jobs</small></div></div>
+      <div class="ev a" style="top:15px"><b>Filter swap</b>◷ 7 – 9 AM · Completed<u></u></div><div class="ev b ip" style="top:15px"><b>Coil check</b>◷ 9 – 11 AM · In Progress<u class="o"></u></div></div>
+     <div class="tr" style="height:91.5px"><div class="tech" style="top:26px"><span class="c">T3</span><div><b>Technician 3</b><small>2 jobs</small></div></div>
+      <div class="ev a" style="top:15px"><b>Refrigerant log</b>◷ 7 – 9 AM · Completed<u></u></div><div class="ev b pe" style="top:15px"><b>Replacement quote</b>◷ 9 – 11 AM · Pending</div></div>
+     <div class="tr" style="height:89.5px"><div class="tech" style="top:25px"><span class="c">T4</span><div><b>Technician 4</b><small>1 job</small></div></div>
+      <div class="ev b as" style="top:15px"><b>Duct inspection</b>◷ 9 – 11 AM · Assigned<u></u></div></div>
+     <div class="gl" style="top:24px"></div>
+    </div>
+    <div class="un"><span class="c"></span><b>Unassigned</b><span style="margin-left:25px">3 jobs waiting. Drag a job onto a technician to assign.</span><button class="vb">View All →</button></div>
+   </div>
+   <div class="card att">
+    <div class="h"><h3>Needs attention</h3><span class="cnt">6</span></div>
+    <div class="it"><div><b>Trial ends 2026-12-10</b><span>Request a plan to continue.</span></div></div>
+    <div class="it"><div><b>Rooftop replacement 12% over budget</b><span>Over the 10% alert threshold.</span></div></div>
+    <div class="it"><div style="max-width:none"><b>2 QuickBooks conflicts</b><span>Keep, Keep or Merge.</span></div></div>
+    <div class="it"><div><b>PM visit blocked</b><span>Customer signature missing.</span></div></div>
+    <div class="it"><div><b>3 renewals due in 30 days</b><span>Send reminders.</span></div></div>
+    <div class="it"><div><b>1 open invitation</b><span>Waiting to be accepted.</span></div></div>
+   </div>
+  </section>
+  <section class="grid3">
+   <div class="card"><div class="ch">Jobs by status<a href="#">View jobs</a></div>
+    <div class="donut"><div class="dn"></div><div class="dc"><b>61</b><span>jobs</span></div>
+     <div class="lg"><div><i style="background:#E2EAF4;border:1px solid var(--sky)"></i>Pending 9</div><div><i style="background:#5E6E82"></i>Assigned 14</div><div><i style="background:var(--yellow)"></i>In progress 7</div><div><i style="background:var(--navy)"></i>Completed 31</div></div></div></div>
+   <div class="card"><div class="ch">Revenue, 12 months<a href="#">Reports</a></div>
+    <div class="bars"><i style="height:55px"></i><i style="height:67px"></i><i style="height:62px"></i><i style="height:79px"></i><i style="height:74px"></i><i style="height:89px"></i><i style="height:84px"></i><i style="height:96px"></i><i style="height:94px"></i><i style="height:103px"></i><i style="height:98px"></i><i style="height:118px;background:var(--yellow)"></i></div>
+    <p class="note">Dashed line is the monthly target. Current month in yellow.</p></div>
+   <div class="card"><div class="ch">A/R aging<a href="#">Invoices</a></div>
+    <div class="ar"><div><div>Current<span>$22.4k</span></div><div class="pb"><i style="width:95%"></i></div></div><div><div>1 to 30 days<span>$9.9k</span></div><div class="pb"><i style="width:42%"></i></div></div><div><div>31 to 60 days<span>$6.2k</span></div><div class="pb"><i class="y" style="width:26%"></i></div></div><div><div>60+ days<span>$3.6k</span></div><div class="pb"><i class="y" style="width:15%"></i></div></div></div></div>
+  </section>
+  <section class="grid3">
+   <div class="card" style="height:299px"><div class="ch">Jobs losing money<a href="#">Job costing</a></div>
+    <table><tr><th>Project</th><th>Estimated</th><th>Actual</th><th>Margin</th></tr>
+     <tr><td>Rooftop replacement</td><td>$18,000</td><td>$20,160</td><td><span class="mg">-12%</span></td></tr>
+     <tr><td>Chiller repair</td><td>$7,400</td><td>$8,000</td><td><span class="mg">-8%</span></td></tr>
+     <tr><td>Ductwork retrofit</td><td>$12,500</td><td>$12,900</td><td><span class="mg y">-3%</span></td></tr></table></div>
+   <div class="card" style="height:299px"><div class="ch">Renewal pipeline<a href="#">Agreements</a></div>
+    <div class="pipe"><div class="pc d"><small>30 DAYS</small><b>3</b><span>$21k</span></div><div class="pc y"><small>60 DAYS</small><b>6</b><span>$38k</span></div><div class="pc"><small>90 DAYS</small><b>9</b><span>$54k</span></div></div>
+    <div class="pg" style="margin-top:24px"><div>Visits completed<span>18 / 24</span></div><div class="pb"><i style="width:75%"></i></div></div>
+    <div class="pg"><div>Contract margin<span>62%</span></div><div class="pb"><i class="y" style="width:62%"></i></div></div></div>
+   <div class="card" style="height:299px"><div class="ch">Team by role<a href="#">Users</a></div>
+    <div class="team"><div><div>Admin<span>1</span></div><div class="pb"><i style="width:15%"></i></div></div><div><div>Accountant<span>2</span></div><div class="pb"><i style="width:25%"></i></div></div><div><div>Dispatcher<span>2</span></div><div class="pb"><i style="width:25%"></i></div></div><div><div>Technician<span>12</span></div><div class="pb"><i class="y" style="width:90%"></i></div></div></div>
+    <p class="foot">Only technicians count as billable seats.</p></div>
+  </section>
+  <section class="grid3 l3">
+   <div class="card sub-card" style="position:relative"><div class="ch">Subscription<span class="tag">trialing</span></div>
+    <p>Foundation · trialing · monthly</p><div class="big">USD 4900 cents this period</div><div class="t">Trial ends 2026-12-10T17:36:25+00:00 · Renews n/a</div>
+    <div class="sf"><div>12 active seats<b>No cap</b></div><div class="pb"><i style="width:65%"></i></div></div></div>
+   <div class="card"><div class="ch">Recent activity<a class="u" href="#">Audit</a></div>
+    <div class="li"><div><b>Technician added</b><span>2 min ago</span></div></div><div class="li"><div><b>Invitation sent · accountant</b><span>1 hour ago</span></div></div><div class="li"><div><b>Roles updated · Accountant</b><span>Yesterday</span></div></div><div class="li"><div><b>Branding saved</b><span>Yesterday</span></div></div><div class="li"><div><b>Customer created</b><span>2 days ago</span></div></div></div>
+   <div class="card eq"><div class="ch">Equipment flags<a class="u" href="#">Equipment</a></div>
+    <div class="li"><div><b>RTU at Location A</b><span>Replacement suggested. 3 repeat failures.</span></div></div><div class="li"><div><b>Split system at Location B</b><span>Warranty expires in 45 days.</span></div></div><div class="li"><div><b>Chiller at Location C</b><span>Age over limit. Replacement suggested.</span></div></div><div class="li"><div><b>2 technicians offline</b><span>7 changes waiting to sync.</span></div></div></div>
+  </section>
+ </div>
+</div>
+</div>
+</body>
+</html>

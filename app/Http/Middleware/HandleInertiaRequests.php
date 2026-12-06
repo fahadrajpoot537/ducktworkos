@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Middleware;
+
+use App\Models\Company;
+use App\Models\User;
+use App\Services\BrandingService;
+use App\Support\Authorization\PermissionCache;
+use App\Support\Billing\BillingSuspensionAccess;
+use App\Support\Impersonation\ImpersonationManager;
+use Closure;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Middleware;
+use Symfony\Component\HttpFoundation\Response;
+
+class HandleInertiaRequests extends Middleware
+{
+    /**
+     * @var string
+     */
+    protected $rootView = 'app';
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        Inertia::flushShared();
+
+        return parent::handle($request, $next);
+    }
+
+    public function version(Request $request): ?string
+    {
+        $version = parent::version($request);
+
+        return is_string($version) ? $version : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function share(Request $request): array
+    {
+        $brandingService = app(BrandingService::class);
+        $user = $request->user();
+        $authUser = null;
+        $can = [];
+        $company = null;
+        $branding = $brandingService->platform();
+
+        if ($user instanceof User) {
+            $company = $user->company()->first();
+
+            if ($company instanceof Company) {
+                $branding = $brandingService->forCompany($company);
+            }
+
+            $can = app(PermissionCache::class)->namesFor($user);
+            $role = null;
+
+            if (is_numeric($user->company_id)) {
+                setPermissionsTeamId((int) $user->company_id);
+                $roleName = $user->roles()->value('name');
+                $role = is_string($roleName) ? $roleName : null;
+            }
+
+            $authUser = [
+                'ulid' => $user->ulid,
+                'name' => $user->name,
+                'email' => $user->email,
+                'is_super_admin' => $user->is_super_admin,
+                'role' => $role,
+                'company_name' => $company?->name,
+                'company_ulid' => $company?->ulid,
+            ];
+        }
+
+        $impersonation = app(ImpersonationManager::class);
+        $lock = [
+            'locked' => false,
+            'allowed_routes' => [],
+            'message' => '',
+        ];
+        $warning = null;
+
+        if ($user instanceof User && $company instanceof Company && ! ($user->is_super_admin && ! $impersonation->active())) {
+            $lock = BillingSuspensionAccess::lockProp($company, $user);
+            $warning = BillingSuspensionAccess::warning($company);
+        }
+
+        return [
+            ...parent::share($request),
+            'name' => config('app.name'),
+            'flash' => [
+                'success' => function () use ($request): ?string {
+                    $value = $request->session()->get('success');
+
+                    return is_string($value) ? $value : null;
+                },
+                'error' => function () use ($request): ?string {
+                    $value = $request->session()->get('error');
+
+                    return is_string($value) ? $value : null;
+                },
+                'reference' => function () use ($request): ?string {
+                    $value = $request->session()->get('error_reference');
+
+                    return is_string($value) ? $value : null;
+                },
+            ],
+            'auth' => [
+                'user' => $authUser,
+                'can' => $can,
+            ],
+            'branding' => $branding,
+            'impersonation' => [
+                'active' => $impersonation->active(),
+                'expires_at' => $impersonation->expiresAt(),
+            ],
+            'subscription_lock' => $lock,
+            'subscription_warning' => $warning,
+        ];
+    }
+}
