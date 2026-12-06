@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use App\Providers\AppServiceProvider;
-use App\Providers\TelescopeServiceProvider;
 
-return [
+$providers = [
     AppServiceProvider::class,
-    TelescopeServiceProvider::class,
 ];
+
+if (class_exists(\Laravel\Telescope\TelescopeApplicationServiceProvider::class)) {
+    $providers[] = App\Providers\TelescopeServiceProvider::class;
+}
+
+return $providers;
