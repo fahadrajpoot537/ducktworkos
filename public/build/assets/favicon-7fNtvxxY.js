@@ -1,0 +1,1 @@
+function c(n){const t=n&&n.length>0?n:"/favicon.png";let e=document.querySelector("link[rel='icon']");e||(e=document.createElement("link"),e.rel="icon",document.head.appendChild(e)),e.type=t.endsWith(".png")?"image/png":"",e.href=t}export{c as a};

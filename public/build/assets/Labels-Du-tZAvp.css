@@ -1,0 +1,1 @@
+@media print{aside,header,.print\:hidden{display:none!important}main{overflow:visible!important}}
