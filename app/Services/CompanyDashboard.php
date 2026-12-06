@@ -6,14 +6,20 @@ namespace App\Services;
 
 use App\Enums\EquipmentStatus;
 use App\Enums\RoleName;
+use App\Enums\ServiceEventType;
 use App\Enums\SubscriptionStatus;
+use App\Enums\TechnicianStatus;
 use App\Models\Activity;
 use App\Models\Company;
 use App\Models\Equipment;
+use App\Models\EquipmentServiceEvent;
 use App\Models\Subscription;
+use App\Models\Technician;
 use App\Models\User;
 use App\Services\Billing\SeatCalculator;
+use App\Services\Equipment\WarrantyStatus;
 use App\Support\Authorization\PermissionCache;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 final class CompanyDashboard
@@ -54,6 +60,7 @@ final class CompanyDashboard
             'activity' => $allows('audit.view') ? $this->activity($company) : null,
             'flags' => $allows('equipment.view') ? $this->flags() : null,
             'attention' => $this->attention($allows, $counts),
+            'operations' => $allows('equipment.view') ? $this->operations($company, $allows) : null,
         ];
     }
 
@@ -90,7 +97,15 @@ final class CompanyDashboard
             $items[] = [
                 'title' => $counts['flagged'].' equipment '.($counts['flagged'] === 1 ? 'record needs' : 'records need').' service',
                 'detail' => 'Review the flagged equipment.',
-                'href' => '/app/customers',
+                'href' => '/app/equipment?status=needs_service',
+            ];
+        }
+
+        if ($allows('equipment.view') && $counts['warranty_expiring'] > 0) {
+            $items[] = [
+                'title' => $counts['warranty_expiring'].' '.($counts['warranty_expiring'] === 1 ? 'warranty expires' : 'warranties expire').' soon',
+                'detail' => 'Open the equipment list and review the dates.',
+                'href' => '/app/equipment?warranty=expiring_soon',
             ];
         }
 
@@ -116,6 +131,7 @@ final class CompanyDashboard
             'currency' => $subscription->currency,
             'interval' => $subscription->interval->value,
             'total_cents' => $quote['total_cents'],
+            'amount' => $this->money($subscription->currency, $quote['total_cents']),
             'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
             'period_end' => $subscription->current_period_end?->toIso8601String(),
             'seats' => $quote,
@@ -172,7 +188,7 @@ final class CompanyDashboard
     }
 
     /**
-     * @return list<array{title: string, detail: string}>
+     * @return list<array{title: string, detail: string, href: string}>
      */
     private function flags(): array
     {
@@ -195,8 +211,283 @@ final class CompanyDashboard
                 return [
                     'title' => $place !== null && $place !== '' ? $name.' at '.$place : $name,
                     'detail' => $detail,
+                    'href' => '/app/equipment/'.$equipment->ulid,
                 ];
             })
             ->all());
+    }
+
+    /**
+     * @param  callable(string): bool  $allows
+     * @return array<string, mixed>
+     */
+    private function operations(Company $company, callable $allows): array
+    {
+        return [
+            'schedule' => $this->schedule($company, $allows('technicians.view')),
+            'statuses' => $this->statuses(),
+            'visits' => $this->visits($company),
+            'warranties' => $this->warranties($company),
+            'failures' => $this->failures(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function schedule(Company $company, bool $linkTechnicians): array
+    {
+        $timezone = $company->timezone !== '' ? $company->timezone : 'UTC';
+        $start = Carbon::now($timezone)->startOfDay()->utc();
+        $end = Carbon::now($timezone)->endOfDay()->utc();
+        $events = EquipmentServiceEvent::query()
+            ->with([
+                'equipment:id,ulid,manufacturer,model,unit_tag',
+                'technician:id,ulid,first_name,last_name',
+            ])
+            ->whereBetween('occurred_at', [$start, $end])
+            ->orderBy('occurred_at')
+            ->limit(40)
+            ->get();
+
+        /** @var array<int, array{initials: string, name: string, href: string|null, jobs: string, events: list<array{title: string, when: string, tone: string, href: string|null}>}> $rows */
+        $rows = [];
+
+        foreach ($events as $event) {
+            $technician = $event->technician;
+            $key = $technician instanceof Technician ? $technician->id : 0;
+
+            if (! isset($rows[$key])) {
+                $name = $technician instanceof Technician
+                    ? trim($technician->first_name.' '.$technician->last_name)
+                    : 'Unassigned';
+                $rows[$key] = [
+                    'initials' => $this->initials($name),
+                    'name' => $name,
+                    'href' => $technician instanceof Technician && $linkTechnicians ? '/app/technicians/'.$technician->ulid : null,
+                    'jobs' => '0 visits',
+                    'events' => [],
+                ];
+            }
+
+            $equipment = $event->equipment;
+            $title = trim((string) $event->summary);
+            if ($title === '' && $equipment instanceof Equipment) {
+                $title = trim($equipment->manufacturer.' '.($equipment->model ?? ''));
+            }
+            $rows[$key]['events'][] = [
+                'title' => $title !== '' ? $title : 'Service visit',
+                'when' => $event->occurred_at->timezone($timezone)->format('g:i A').' · '.$this->eventLabel($event->event_type),
+                'tone' => $event->is_failure ? 'progress' : ($event->event_type === ServiceEventType::Maintenance ? 'done' : 'assigned'),
+                'href' => $equipment instanceof Equipment ? '/app/equipment/'.$equipment->ulid : null,
+            ];
+        }
+
+        if ($linkTechnicians) {
+            $known = array_keys($rows);
+            Technician::query()
+                ->where('status', TechnicianStatus::Active)
+                ->orderBy('first_name')
+                ->limit(8)
+                ->get(['id', 'ulid', 'first_name', 'last_name'])
+                ->each(function (Technician $technician) use (&$rows, $known): void {
+                    if (in_array($technician->id, $known, true) || isset($rows[$technician->id])) {
+                        return;
+                    }
+                    $name = trim($technician->first_name.' '.$technician->last_name);
+                    $rows[$technician->id] = [
+                        'initials' => $this->initials($name),
+                        'name' => $name,
+                        'href' => '/app/technicians/'.$technician->ulid,
+                        'jobs' => '0 visits',
+                        'events' => [],
+                    ];
+                });
+        }
+
+        foreach ($rows as $key => $row) {
+            $count = count($row['events']);
+            $rows[$key]['jobs'] = $count.' '.($count === 1 ? 'visit' : 'visits');
+        }
+
+        $unassigned = isset($rows[0]) ? count($rows[0]['events']) : 0;
+
+        return [
+            'href' => $linkTechnicians ? '/app/technicians' : '/app/equipment',
+            'rows' => array_values(array_slice($rows, 0, 8, true)),
+            'unassigned' => $unassigned,
+        ];
+    }
+
+    /**
+     * @return array{total: int, href: string, items: list<array{label: string, count: int, color: string, href: string}>}
+     */
+    private function statuses(): array
+    {
+        $colors = [
+            EquipmentStatus::Active->value => '#011441',
+            EquipmentStatus::NeedsService->value => '#FCCA14',
+            EquipmentStatus::Inactive->value => '#5E6E82',
+        ];
+        $labels = [
+            EquipmentStatus::Active->value => 'Active',
+            EquipmentStatus::NeedsService->value => 'Needs service',
+            EquipmentStatus::Inactive->value => 'Inactive',
+            EquipmentStatus::Decommissioned->value => 'Decommissioned',
+            EquipmentStatus::Replaced->value => 'Replaced',
+            EquipmentStatus::Retired->value => 'Retired',
+        ];
+        $counts = [];
+        foreach (Equipment::query()->selectRaw('status, count(*) as total')->groupBy('status')->get() as $row) {
+            $status = $row->status instanceof EquipmentStatus ? $row->status->value : (string) $row->getAttribute('status');
+            $counts[$status] = (int) $row->getAttribute('total');
+        }
+        $items = [];
+        $total = 0;
+
+        foreach (EquipmentStatus::cases() as $status) {
+            $count = $counts[$status->value] ?? 0;
+            $total += $count;
+            if ($count === 0) {
+                continue;
+            }
+            $items[] = [
+                'label' => $labels[$status->value],
+                'count' => $count,
+                'color' => $colors[$status->value] ?? '#E2EAF4',
+                'href' => '/app/equipment?status='.$status->value,
+            ];
+        }
+
+        return [
+            'total' => $total,
+            'href' => '/app/equipment',
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @return array{href: string, months: list<int>}
+     */
+    private function visits(Company $company): array
+    {
+        $timezone = $company->timezone !== '' ? $company->timezone : 'UTC';
+        $start = Carbon::now($timezone)->startOfMonth()->subMonths(11);
+        $index = [];
+        $months = array_fill(0, 12, 0);
+
+        for ($month = 0; $month < 12; $month++) {
+            $index[$start->copy()->addMonths($month)->format('Y-m')] = $month;
+        }
+
+        EquipmentServiceEvent::query()
+            ->where('occurred_at', '>=', $start->copy()->utc())
+            ->get(['occurred_at'])
+            ->each(function (EquipmentServiceEvent $event) use ($timezone, $index, &$months): void {
+                $key = $event->occurred_at->timezone($timezone)->format('Y-m');
+                if (isset($index[$key])) {
+                    $months[$index[$key]]++;
+                }
+            });
+
+        return [
+            'href' => '/app/equipment',
+            'months' => $months,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function warranties(Company $company): array
+    {
+        $timezone = $company->timezone !== '' ? $company->timezone : 'UTC';
+        $today = Carbon::now($timezone)->toDateString();
+        $day30 = Carbon::now($timezone)->addDays(30)->toDateString();
+        $day60 = Carbon::now($timezone)->addDays(60)->toDateString();
+        $day90 = Carbon::now($timezone)->addDays(90)->toDateString();
+        $later = app(WarrantyStatus::class)->laterExpression();
+        $dated = Equipment::query()->whereRaw($later.' is not null');
+        $count = function (string $sql, array $bindings) use ($dated): int {
+            return (clone $dated)->whereRaw($sql, $bindings)->count();
+        };
+
+        return [
+            'href' => '/app/equipment',
+            'aging' => [
+                ['label' => 'In force', 'count' => $count($later.' > ?', [$day30]), 'href' => '/app/equipment?warranty=active', 'yellow' => false],
+                ['label' => 'Expiring in 30 days', 'count' => $count($later.' >= ? and '.$later.' <= ?', [$today, $day30]), 'href' => '/app/equipment?warranty=expiring_soon', 'yellow' => true],
+                ['label' => 'Expiring in 31 to 60 days', 'count' => $count($later.' > ? and '.$later.' <= ?', [$day30, $day60]), 'href' => '/app/equipment?warranty=expiring_soon', 'yellow' => true],
+                ['label' => 'Expired', 'count' => $count($later.' < ?', [$today]), 'href' => '/app/equipment?warranty=expired', 'yellow' => false],
+            ],
+            'windows' => [
+                ['label' => '30 DAYS', 'count' => $count($later.' >= ? and '.$later.' <= ?', [$today, $day30]), 'href' => '/app/equipment?warranty=expiring_soon'],
+                ['label' => '31–60', 'count' => $count($later.' > ? and '.$later.' <= ?', [$day30, $day60]), 'href' => '/app/equipment?warranty=expiring_soon'],
+                ['label' => '61–90', 'count' => $count($later.' > ? and '.$later.' <= ?', [$day60, $day90]), 'href' => '/app/equipment?warranty=expiring_soon'],
+            ],
+            'visits' => EquipmentServiceEvent::query()->where('occurred_at', '>=', Carbon::now($timezone)->startOfMonth()->utc())->count(),
+            'equipment' => Equipment::query()->count(),
+        ];
+    }
+
+    /**
+     * @return list<array{title: string, failures: int, href: string}>
+     */
+    private function failures(): array
+    {
+        return array_values(Equipment::query()
+            ->withCount(['events as failures_count' => fn ($query) => $query->where('is_failure', true)])
+            ->whereHas('events', fn ($query) => $query->where('is_failure', true))
+            ->orderByDesc('failures_count')
+            ->limit(5)
+            ->get(['id', 'ulid', 'manufacturer', 'model', 'unit_tag'])
+            ->map(function (Equipment $equipment): array {
+                $name = trim(($equipment->unit_tag ? $equipment->unit_tag.' · ' : '').$equipment->manufacturer.' '.($equipment->model ?? ''));
+                $failures = (int) $equipment->getAttribute('failures_count');
+
+                return [
+                    'title' => $name !== '' ? $name : 'Equipment',
+                    'failures' => $failures,
+                    'href' => '/app/equipment/'.$equipment->ulid,
+                ];
+            })
+            ->all());
+    }
+
+    private function initials(string $name): string
+    {
+        $parts = preg_split('/\s+/', trim($name)) ?: [];
+        $letters = '';
+
+        foreach ($parts as $part) {
+            if ($part !== '') {
+                $letters .= strtoupper(substr($part, 0, 1));
+            }
+        }
+
+        return $letters !== '' ? substr($letters, 0, 2) : 'NA';
+    }
+
+    private function eventLabel(ServiceEventType $type): string
+    {
+        return match ($type) {
+            ServiceEventType::Installed => 'Installed',
+            ServiceEventType::Visit => 'Visit',
+            ServiceEventType::Repair => 'Repair',
+            ServiceEventType::Maintenance => 'Maintenance',
+            ServiceEventType::RefrigerantLog => 'Refrigerant log',
+            ServiceEventType::WarrantyClaim => 'Warranty claim',
+            ServiceEventType::Note => 'Note',
+            ServiceEventType::Moved => 'Moved',
+            ServiceEventType::StatusChanged => 'Status changed',
+            ServiceEventType::Replaced => 'Replaced',
+            ServiceEventType::FlagChanged => 'Flag changed',
+            ServiceEventType::Correction => 'Correction',
+        };
+    }
+
+    private function money(string $currency, int $cents): string
+    {
+        return strtoupper($currency).' '.number_format($cents / 100, 2);
     }
 }

@@ -87,6 +87,14 @@ class EquipmentServiceEvent extends Model
     }
 
     /**
+     * @return BelongsTo<Technician, $this>
+     */
+    public function technician(): BelongsTo
+    {
+        return $this->belongsTo(Technician::class);
+    }
+
+    /**
      * @return HasMany<EquipmentServiceEvent, $this>
      */
     public function corrections(): HasMany
