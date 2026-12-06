@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 use App\Actions\Auth\RegisterCompanyAction;
 use App\Actions\Invitations\CreateInvitationAction;
+use App\Enums\TechnicianStatus;
 use App\Mail\InvitationMail;
 use App\Models\Invitation;
+use App\Models\Technician;
 use App\Models\User;
+use App\Services\Billing\SeatCalculator;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
@@ -86,6 +90,30 @@ it('stores only a hash and rejects an expired, reused, or wrong-email invitation
     expect(User::query()->where('email', 'tech@example.com')->exists())->toBeTrue();
 });
 
+it('lists a new invitation and shows an accept link without a mailbox', function () {
+    Http::fake();
+    Mail::fake();
+
+    $admin = app(RegisterCompanyAction::class)->execute(
+        'Seat Shop',
+        'Owner',
+        'seats@example.com',
+        'correct-horse-battery-staple',
+    );
+    $admin->forceFill(['email_verified_at' => now()])->save();
+
+    $this->actingAs($admin)->post('/app/users/invitations', [
+        'email' => 'dispatch@example.com',
+        'role' => 'dispatcher',
+    ])->assertRedirect()->assertSessionHas('invite_url');
+
+    $this->actingAs($admin)->get('/app/users')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('invitations.0.email', 'dispatch@example.com')
+            ->where('flash.invite_url', fn (mixed $url): bool => is_string($url) && str_contains($url, '/invitations/')));
+});
+
 it('locks a disabled user out of the workspace', function () {
     Http::fake();
     Mail::fake();
@@ -105,4 +133,91 @@ it('locks a disabled user out of the workspace', function () {
         'email' => 'closed@example.com',
         'password' => 'correct-horse-battery-staple',
     ])->assertForbidden();
+});
+
+it('keeps a revoked invitation out of the open list and in the history', function () {
+    Http::fake();
+    Mail::fake();
+
+    $admin = app(RegisterCompanyAction::class)->execute(
+        'Revoke Shop',
+        'Owner',
+        'revoke-owner@example.com',
+        'correct-horse-battery-staple',
+    );
+    $admin->forceFill(['email_verified_at' => now()])->save();
+    app(TenantContext::class)->set($admin->company()->firstOrFail()->id);
+
+    $this->actingAs($admin)->post('/app/users/invitations', [
+        'email' => 'revoked-user@example.com',
+        'role' => 'dispatcher',
+    ])->assertRedirect();
+
+    $invitation = Invitation::query()->where('email', 'revoked-user@example.com')->firstOrFail();
+
+    $this->actingAs($admin)->delete('/app/invitations/'.$invitation->ulid)->assertRedirect();
+
+    $this->actingAs($admin)->get('/app/users')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('invitations', 0)
+            ->where('revoked_invitations.0.email', 'revoked-user@example.com')
+            ->where('revoked_invitations.0.role', 'dispatcher'));
+
+    expect($invitation->fresh()?->revoked_at)->not->toBeNull();
+});
+
+it('does not add a billable seat when a dispatcher or accountant accepts', function () {
+    Http::fake();
+    Mail::fake();
+
+    $admin = app(RegisterCompanyAction::class)->execute(
+        'Seat Shop Two',
+        'Owner',
+        'seat-owner@example.com',
+        'correct-horse-battery-staple',
+    );
+    $admin->forceFill(['email_verified_at' => now()])->save();
+    $company = $admin->company()->firstOrFail();
+    $urls = [];
+
+    foreach (['dispatcher' => 'dispatch-seat@example.com', 'accountant' => 'books-seat@example.com'] as $role => $email) {
+        $response = $this->actingAs($admin)->post('/app/users/invitations', [
+            'email' => $email,
+            'role' => $role,
+        ])->assertRedirect()->assertSessionHas('invite_url');
+
+        $urls[$role] = [
+            'email' => $email,
+            'url' => (string) $response->getSession()->get('invite_url'),
+        ];
+    }
+
+    app(TenantContext::class)->set($company->id);
+    Technician::query()->create([
+        'first_name' => 'Ada',
+        'last_name' => 'Lovelace',
+        'status' => TechnicianStatus::Active,
+    ]);
+    $seats = app(SeatCalculator::class);
+    expect($seats->countFromDatabase($company->id))->toBe(1);
+
+    foreach ($urls as $role => $invite) {
+        $query = [];
+        parse_str((string) parse_url($invite['url'], PHP_URL_QUERY), $query);
+
+        $this->post($invite['url'], [
+            'token' => $query['token'] ?? '',
+            'name' => 'Invited '.$role,
+            'email' => $invite['email'],
+            'password' => 'correct-horse-battery-staple',
+            'password_confirmation' => 'correct-horse-battery-staple',
+        ])->assertRedirect(route('app.dashboard'));
+    }
+
+    app(TenantContext::class)->set($company->id);
+
+    expect($seats->countFromDatabase($company->id))->toBe(1)
+        ->and(Technician::query()->count())->toBe(1)
+        ->and(User::query()->whereIn('email', ['dispatch-seat@example.com', 'books-seat@example.com'])->count())->toBe(2);
 });

@@ -26,6 +26,7 @@ const props = defineProps<{
         deleted_at: string | null;
         legal_name: string | null;
         email: string | null;
+        logo_url: string | null;
     };
 }>();
 
@@ -60,6 +61,7 @@ function run(): void {
     <h1 class="text-2xl font-semibold text-ink">{{ company.name }}</h1>
     <p class="mt-1 text-sm text-muted">{{ company.slug }} · {{ company.status }} · {{ company.users_count }} users · created {{ company.created_at }}</p>
     <Card class="mt-6">
+        <img v-if="company.logo_url" :src="company.logo_url" alt="" class="mb-3 h-16 max-w-40 object-contain">
         <p class="text-sm">{{ company.legal_name || 'No legal name' }} · {{ company.email || 'No email' }}</p>
         <p class="mt-2 text-sm text-muted">Timezone {{ company.timezone }}. Trial ends {{ company.trial_ends_at || 'n/a' }}.</p>
     </Card>

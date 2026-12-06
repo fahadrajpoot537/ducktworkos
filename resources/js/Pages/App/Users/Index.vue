@@ -9,17 +9,19 @@ import Button from '@/Components/ui/Button.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
 import Input from '@/Components/ui/Input.vue';
 import Select from '@/Components/ui/Select.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import type { Paginated } from '@/types';
 
 const props = defineProps<{
     users: Paginated<{ ulid: string; name: string; email: string; status: string; role: string | null }>;
-    invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null; revoked: boolean }>;
+    invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null }>;
+    revoked_invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null }>;
     roles: string[];
     filters: { search: string };
 }>();
 
+const page = usePage();
 const invite = useForm({ email: '', role: props.roles[0] ?? 'technician' });
 const editor = useForm({ role: '', status: 'active' });
 const editing = ref<string | null>(null);
@@ -33,7 +35,10 @@ const columns = [
 ];
 
 function sendInvite(): void {
-    invite.post('/app/users/invitations', { onSuccess: () => invite.reset('email') });
+    invite.post('/app/users/invitations', {
+        preserveState: false,
+        onSuccess: () => invite.reset('email'),
+    });
 }
 
 function focusUser(row: { ulid: string; role: string | null; status: string }): void {
@@ -71,6 +76,10 @@ function saveTechnician(ulid: string): void {
                 <Select id="invite-role" v-model="invite.role" label="Role" :options="roles.map((role) => ({ value: role, label: role }))" :error="invite.errors.role" />
                 <Button class="w-full rounded-xl lg:w-auto" type="submit" :disabled="invite.processing">Send invitation</Button>
             </div>
+            <p v-if="page.props.flash.invite_url" class="mt-4 break-all text-sm text-[#0b1b4a]">
+                Accept link:
+                <a :href="page.props.flash.invite_url" class="font-semibold text-brand underline">{{ page.props.flash.invite_url }}</a>
+            </p>
         </div>
     </form>
     <div class="mt-5">
@@ -104,11 +113,19 @@ function saveTechnician(ulid: string): void {
     <ul class="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
         <li v-if="invitations.length === 0" class="px-4 py-6 text-sm text-slate-500">No open invitations.</li>
         <li v-for="invitation in invitations" :key="invitation.ulid" class="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <span>{{ invitation.email }} · {{ invitation.role }} <span v-if="invitation.revoked" class="text-red-700">revoked</span></span>
+            <span>{{ invitation.email }} · {{ invitation.role }}</span>
             <span class="flex gap-3">
-                <button type="button" class="font-semibold text-brand" @click="router.post(`/app/invitations/${invitation.ulid}/resend`)">Resend</button>
-                <button type="button" class="font-semibold text-red-700" @click="router.delete(`/app/invitations/${invitation.ulid}`)">Revoke</button>
+                <button type="button" class="font-semibold text-brand" @click="router.post(`/app/invitations/${invitation.ulid}/resend`, {}, { preserveState: false })">Resend</button>
+                <button type="button" class="font-semibold text-red-700" @click="router.delete(`/app/invitations/${invitation.ulid}`, { preserveState: false })">Revoke</button>
             </span>
+        </li>
+    </ul>
+    <h2 class="mt-8 text-lg font-semibold text-[#0b1b4a]">Revoked invitations</h2>
+    <ul class="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+        <li v-if="revoked_invitations.length === 0" class="px-4 py-6 text-sm text-slate-500">No revoked invitations.</li>
+        <li v-for="invitation in revoked_invitations" :key="invitation.ulid" class="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <span>{{ invitation.email }} · {{ invitation.role }}</span>
+            <button type="button" class="font-semibold text-brand" @click="router.post(`/app/invitations/${invitation.ulid}/resend`, {}, { preserveState: false })">Resend</button>
         </li>
     </ul>
 </template>

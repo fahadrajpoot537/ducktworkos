@@ -212,7 +212,7 @@ it('hides another company technician, skill, availability, time off, and invoice
     $this->flushSession();
     $this->actingAs($super)->post('/admin/subscriptions/'.$other->company()->firstOrFail()->ulid.'/payments', [
         'invoice_ulid' => $invoice->ulid,
-        'amount_cents' => 100,
+        'amount' => '1.00',
         'method' => 'check',
         'reference' => '100',
         'reason' => 'Wrong company',

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PlanRequest;
 use App\Models\Plan;
 use App\Support\Audit\AuditLogger;
+use App\Support\Billing\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -117,6 +118,7 @@ final class PlanController extends Controller
             'slug' => $plan->slug,
             'currency' => $plan->currency,
             'price_per_seat_cents' => $plan->price_per_seat_cents,
+            'price' => Money::ofCents($plan->price_per_seat_cents)->format(strtoupper($plan->currency)),
             'billing_interval' => $plan->billing_interval->value,
             'min_seats' => $plan->min_seats,
             'max_seats' => $plan->max_seats,

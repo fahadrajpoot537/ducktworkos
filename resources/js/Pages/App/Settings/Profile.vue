@@ -7,11 +7,14 @@ export default { layout: AppLayout };
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
 import Input from '@/Components/ui/Input.vue';
+import Select from '@/Components/ui/Select.vue';
 import Tabs from '@/Components/ui/Tabs.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 
 const props = defineProps<{
     profile: Record<string, string | null>;
+    logo_url: string | null;
+    countries: Array<{ value: string; label: string }>;
 }>();
 
 const form = useForm({ ...props.profile });
@@ -25,6 +28,14 @@ const tabs = [
 <template>
     <Head title="Company profile" />
     <Tabs :tabs="tabs" current="profile" />
+    <div class="mt-6 flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+        <img v-if="logo_url" :src="logo_url" alt="" class="h-16 max-w-40 object-contain">
+        <div v-else class="flex h-16 w-16 items-center justify-center rounded-xl bg-[#E8F3FC] text-xs font-semibold text-[#0b1b4a]">No logo</div>
+        <div>
+            <p class="text-sm font-semibold text-[#0b1b4a]">Company logo</p>
+            <Link href="/app/settings/branding" class="text-sm font-semibold text-brand underline">Change on the branding page</Link>
+        </div>
+    </div>
     <form class="mt-6" @submit.prevent="form.put('/app/settings/profile')">
         <div class="grid gap-5 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:grid-cols-2 sm:p-6">
             <Input id="legal_name" v-model="form.legal_name" label="Legal name" placeholder="Company legal name" :error="form.errors.legal_name">
@@ -51,9 +62,7 @@ const tabs = [
             <Input id="postal_code" v-model="form.postal_code" label="Postal code" placeholder="Postal / ZIP code" :error="form.errors.postal_code">
                 <template #icon><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M5 8h6v8H5zM13 8h6M13 12h6M13 16h4" /></svg></template>
             </Input>
-            <Input id="country" v-model="form.country" label="Country" placeholder="Country name" :error="form.errors.country">
-                <template #icon><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 6h10l-1 4 1 4H4zM4 6v14" /></svg></template>
-            </Input>
+            <Select id="country" v-model="form.country" label="Country" :options="countries" :error="form.errors.country" />
             <Input id="tax_number" v-model="form.tax_number" label="Tax number" placeholder="Tax ID / VAT number" :error="form.errors.tax_number">
                 <template #icon><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg></template>
             </Input>

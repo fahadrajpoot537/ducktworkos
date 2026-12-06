@@ -18,6 +18,7 @@ const props = defineProps<{
         description: string | null;
         currency: string;
         price_per_seat_cents: number;
+        price: string;
         billing_interval: string;
         min_seats: number;
         max_seats: number | null;
@@ -66,6 +67,7 @@ function submit(): void {
         <Textarea id="description" v-model="form.description" label="Description" :error="form.errors.description" />
         <Input id="currency" v-model="form.currency" label="Currency" :error="form.errors.currency" />
         <Input id="price_per_seat_cents" v-model="form.price_per_seat_cents" type="number" label="Price per seat (cents)" :error="form.errors.price_per_seat_cents" />
+        <p class="text-xs text-muted">Stored in cents. 4900 is USD 49.00<span v-if="plan">. Companies see {{ plan.price }}.</span></p>
         <label class="block text-sm">
             <span class="font-medium">Interval</span>
             <select v-model="form.billing_interval" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2">

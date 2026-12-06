@@ -22,6 +22,8 @@ const form = useForm({
     invoice_footer: props.branding.invoice_footer ?? '',
     logo: null as File | null,
     favicon: null as File | null,
+    remove_logo: false,
+    remove_favicon: false,
 });
 
 const tabs = [
@@ -31,7 +33,7 @@ const tabs = [
 ];
 
 function submit(): void {
-    form.post('/app/settings/branding', { forceFormData: true });
+    form.post('/app/settings/branding', { forceFormData: true, preserveState: false });
 }
 </script>
 
@@ -53,11 +55,23 @@ function submit(): void {
         </div>
         <div class="grid items-center gap-3 border-b border-slate-100 px-4 py-4 sm:grid-cols-[180px_1fr] sm:px-6">
             <span class="text-sm font-semibold text-[#0b1b4a]">Logo</span>
-            <FileUpload id="logo" label="Logo" hide-label :current="branding.logo_url" :error="form.errors.logo" @change="form.logo = $event" />
+            <div>
+                <FileUpload id="logo" label="Logo" hide-label :current="form.remove_logo ? null : branding.logo_url" :error="form.errors.logo" @change="form.logo = $event; form.remove_logo = false" />
+                <label v-if="branding.logo_url" class="mt-3 flex items-center gap-2 text-sm text-[#0b1b4a]">
+                    <input v-model="form.remove_logo" type="checkbox">
+                    Remove logo
+                </label>
+            </div>
         </div>
         <div class="grid items-center gap-3 border-b border-slate-100 px-4 py-4 sm:grid-cols-[180px_1fr] sm:px-6">
             <span class="text-sm font-semibold text-[#0b1b4a]">Favicon</span>
-            <FileUpload id="favicon" label="Favicon" hide-label :current="branding.favicon_url" :error="form.errors.favicon" @change="form.favicon = $event" />
+            <div>
+                <FileUpload id="favicon" label="Favicon" hide-label :current="form.remove_favicon ? null : branding.favicon_url" :error="form.errors.favicon" @change="form.favicon = $event; form.remove_favicon = false" />
+                <label v-if="branding.favicon_url" class="mt-3 flex items-center gap-2 text-sm text-[#0b1b4a]">
+                    <input v-model="form.remove_favicon" type="checkbox">
+                    Remove favicon
+                </label>
+            </div>
         </div>
         <div class="flex justify-stretch bg-[#f7faff] px-4 py-4 sm:justify-end sm:px-6">
             <Button class="w-full rounded-xl sm:w-auto" type="submit" :disabled="form.processing">Save branding</Button>

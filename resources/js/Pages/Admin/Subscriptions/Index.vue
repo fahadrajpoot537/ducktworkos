@@ -17,6 +17,7 @@ defineProps<{
         plan: string | null;
         status: string;
         price_per_seat_cents: number;
+        price: string;
         currency: string;
         seat_limit: number | null;
         trial_ends_at: string | null;
@@ -28,7 +29,7 @@ const columns = [
     { key: 'company', label: 'Company' },
     { key: 'plan', label: 'Plan' },
     { key: 'status', label: 'Status' },
-    { key: 'price_per_seat_cents', label: 'Snapshot cents' },
+    { key: 'price', label: 'Price / seat' },
     { key: 'seat_limit', label: 'Seat limit' },
 ];
 </script>

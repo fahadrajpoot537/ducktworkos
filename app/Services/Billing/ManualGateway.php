@@ -45,7 +45,7 @@ final class ManualGateway implements BillingGateway
 
             if ($paid + $amount->cents > $locked->total_cents) {
                 throw ValidationException::withMessages([
-                    'amount_cents' => 'The payment is larger than the balance due.',
+                    'amount' => 'The payment is larger than the balance due.',
                 ]);
             }
 

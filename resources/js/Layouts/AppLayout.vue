@@ -11,6 +11,11 @@ import axios from 'axios';
 import { computed, ref, watch } from 'vue';
 
 const page = usePage();
+const logoBroken = ref(false);
+
+watch(() => page.props.branding.logo_url, () => {
+    logoBroken.value = false;
+});
 
 watch(() => page.props.branding, (branding) => {
     document.documentElement.style.setProperty('--color-brand', branding.primary);
@@ -151,7 +156,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
         <div class="flex min-h-0 min-w-0 flex-1 overflow-x-clip">
             <aside class="hidden h-full shrink-0 flex-col overflow-hidden bg-brand text-white lg:flex" :class="collapsed ? 'w-20' : 'w-64'">
                 <div class="flex items-center justify-between gap-2 px-4 py-4">
-                    <img v-if="!collapsed && page.props.branding.logo_url" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain">
+                    <img v-if="!collapsed && page.props.branding.logo_url && !logoBroken" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain" @error="logoBroken = true">
                     <span v-else-if="!collapsed" class="block h-11 overflow-hidden">
                         <img src="/logo.png" alt="Ductworkos" width="271" height="175" class="-mt-[34px] h-[118px] w-auto max-w-none mix-blend-lighten">
                     </span>
@@ -248,7 +253,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
         </div>
         <Drawer :open="open" @close="open = false">
             <template #brand>
-                <img v-if="page.props.branding.logo_url" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain">
+                <img v-if="page.props.branding.logo_url && !logoBroken" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain" @error="logoBroken = true">
                 <span v-else class="block h-11 overflow-hidden">
                     <img src="/logo.png" alt="Ductworkos" width="271" height="175" class="-mt-[34px] h-[118px] w-auto max-w-none mix-blend-lighten">
                 </span>

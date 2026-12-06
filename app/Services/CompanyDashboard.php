@@ -19,6 +19,8 @@ use App\Models\User;
 use App\Services\Billing\SeatCalculator;
 use App\Services\Equipment\WarrantyStatus;
 use App\Support\Authorization\PermissionCache;
+use App\Support\Billing\Money;
+use App\Support\Dates\CalendarDate;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -78,7 +80,7 @@ final class CompanyDashboard
 
             if ($subscription instanceof Subscription && $subscription->status === SubscriptionStatus::Trialing && $subscription->trial_ends_at !== null) {
                 $items[] = [
-                    'title' => 'Trial ends '.$subscription->trial_ends_at->toDateString(),
+                    'title' => 'Trial ends '.CalendarDate::format($subscription->trial_ends_at),
                     'detail' => 'Request a plan to continue.',
                     'href' => '/app/settings/billing',
                 ];
@@ -133,7 +135,9 @@ final class CompanyDashboard
             'total_cents' => $quote['total_cents'],
             'amount' => $this->money($subscription->currency, $quote['total_cents']),
             'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+            'trial_ends_on' => CalendarDate::format($subscription->trial_ends_at),
             'period_end' => $subscription->current_period_end?->toIso8601String(),
+            'renews_on' => CalendarDate::format($subscription->current_period_end),
             'seats' => $quote,
         ];
     }
@@ -488,6 +492,6 @@ final class CompanyDashboard
 
     private function money(string $currency, int $cents): string
     {
-        return strtoupper($currency).' '.number_format($cents / 100, 2);
+        return Money::ofCents($cents)->format(strtoupper($currency));
     }
 }

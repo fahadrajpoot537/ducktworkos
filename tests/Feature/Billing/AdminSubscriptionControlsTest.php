@@ -6,6 +6,7 @@ use App\Enums\SubscriptionStatus;
 use App\Enums\TechnicianStatus;
 use App\Models\Activity;
 use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
 use App\Models\Subscription;
 use App\Models\SubscriptionEvent;
 use App\Models\Technician;
@@ -193,11 +194,63 @@ it('rejects voiding a paid invoice and paying an invoice that is not open', func
     $this->actingAs($platform)->from('/admin/subscriptions/'.$company->ulid)
         ->post('/admin/subscriptions/'.$company->ulid.'/payments', [
             'invoice_ulid' => $invoice->ulid,
-            'amount_cents' => 100,
+            'amount' => '1.00',
             'method' => 'check',
             'reference' => '100',
             'reason' => 'Extra payment.',
         ])
         ->assertRedirect()
         ->assertSessionHasErrors('invoice');
+});
+
+it('records a super admin dollar amount as cents and shows the formatted price', function () {
+    [, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+    $invoice = new BillingInvoice([
+        'number' => 'INV-4900',
+        'period_start' => '2026-12-01',
+        'period_end' => '2027-01-01',
+        'status' => 'open',
+        'subtotal_cents' => 4900,
+        'tax_cents' => 0,
+        'total_cents' => 4900,
+        'seats_billed' => 1,
+        'unit_price_cents' => 4900,
+        'idempotency_key' => $company->id.':formatted',
+    ]);
+    $invoice->company_id = $company->id;
+    $invoice->save();
+    $platform = platformAdmin();
+    $this->flushSession();
+
+    $this->actingAs($platform)->get('/admin/subscriptions/'.$company->ulid)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('subscription.price', 'USD 49.00')
+            ->where('subscription.price_per_seat_cents', 4900));
+
+    $this->actingAs($platform)->from('/admin/subscriptions/'.$company->ulid)
+        ->post('/admin/subscriptions/'.$company->ulid.'/payments', [
+            'invoice_ulid' => $invoice->ulid,
+            'amount' => '4900',
+            'method' => 'check',
+            'reference' => 'dollars',
+            'reason' => 'This field is dollars.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('amount');
+
+    app(TenantContext::class)->set($company->id);
+    expect(BillingPayment::query()->count())->toBe(0);
+
+    $this->actingAs($platform)->post('/admin/subscriptions/'.$company->ulid.'/payments', [
+        'invoice_ulid' => $invoice->ulid,
+        'amount' => '49.00',
+        'method' => 'check',
+        'reference' => '49',
+        'reason' => 'Paid the period.',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    app(TenantContext::class)->set($company->id);
+    expect(BillingPayment::query()->where('billing_invoice_id', $invoice->id)->value('amount_cents'))->toBe(4900);
 });

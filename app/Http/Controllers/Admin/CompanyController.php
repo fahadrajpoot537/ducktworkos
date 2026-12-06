@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\User;
 use App\Queries\Admin\CompanyIndexQuery;
+use App\Services\BrandingService;
 use App\Support\Audit\AuditLogger;
 use App\Support\Impersonation\ImpersonationManager;
 use Illuminate\Http\RedirectResponse;
@@ -44,7 +45,7 @@ final class CompanyController extends Controller
         ]);
     }
 
-    public function show(string $company): Response
+    public function show(string $company, BrandingService $branding): Response
     {
         $record = Company::withTrashed()->where('ulid', $company)->firstOrFail();
         $record->loadCount('users');
@@ -64,6 +65,7 @@ final class CompanyController extends Controller
                 'deleted_at' => $record->deleted_at?->toDateString(),
                 'legal_name' => $record->profile?->legal_name,
                 'email' => $record->profile?->email,
+                'logo_url' => $branding->forCompany($record)['logo_url'],
             ],
         ]);
     }

@@ -20,6 +20,37 @@ final readonly class Money
         return new self($cents);
     }
 
+    /**
+     * Convert a dollar amount once. "49.00" becomes 4900 and "19.99" becomes 1999.
+     */
+    public static function centsFromMajor(string $amount): int
+    {
+        $amount = trim($amount);
+
+        if (preg_match('/^(?:0|[1-9]\d{0,8})(?:\.(\d{1,2}))?$/', $amount, $matches) !== 1) {
+            throw new InvalidArgumentException('Enter the amount in dollars, such as 49.00.');
+        }
+
+        $whole = (int) explode('.', $amount, 2)[0];
+        $fraction = str_pad($matches[1] ?? '', 2, '0');
+        $cents = ($whole * 100) + (int) $fraction;
+
+        if ($cents < 1) {
+            throw new InvalidArgumentException('Enter an amount greater than zero.');
+        }
+
+        return $cents;
+    }
+
+    public static function majorFromCents(int $cents): string
+    {
+        if ($cents < 0) {
+            throw new InvalidArgumentException('Money cannot be negative.');
+        }
+
+        return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+    }
+
     public function multiply(int $factor): self
     {
         if ($factor < 0) {

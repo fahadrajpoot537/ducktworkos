@@ -48,6 +48,8 @@ final class CreateInvitationAction
             'token' => $plain,
         ]);
 
+        session()->flash('invite_url', $url);
+
         Mail::to($invitation->email)->send(new InvitationMail(
             $company->name,
             $role,

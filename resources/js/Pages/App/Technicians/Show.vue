@@ -70,6 +70,7 @@ watch(() => props.availability, (rules) => {
 }, { immediate: true });
 const off = useForm({ starts_at: '', ends_at: '', type: 'vacation', note: '' });
 const reason = useForm({ reason: '' });
+const activate = useForm({});
 
 function toggleSkill(ulid: string): void {
     const existing = profile.skills.findIndex((skill) => skill.skill === ulid);
@@ -101,6 +102,7 @@ function saveGrid(): void {
         <Input id="phone" v-model="profile.phone" label="Phone" :error="profile.errors.phone" />
         <Input id="employee_code" v-model="profile.employee_code" label="Employee code" :error="profile.errors.employee_code" />
         <label class="flex items-center gap-2 text-sm"><input v-model="profile.active" type="checkbox"> Active seat</label>
+        <p v-if="profile.errors.status" class="text-sm text-red-700 md:col-span-2">{{ profile.errors.status }}</p>
         <fieldset class="md:col-span-2">
             <legend class="text-sm font-medium">Skills</legend>
             <div class="mt-2 grid gap-2 sm:grid-cols-2">
@@ -124,7 +126,8 @@ function saveGrid(): void {
     <form class="mt-6 flex flex-wrap items-end gap-3" @submit.prevent="reason.post(`/app/technicians/${technician.ulid}/deactivate`)">
         <Input id="reason" v-model="reason.reason" label="Deactivate reason" :error="reason.errors.reason" />
         <Button type="submit" variant="danger" :disabled="reason.processing">Deactivate</Button>
-        <Button type="button" variant="ghost" @click="router.post(`/app/technicians/${technician.ulid}/activate`)">Activate</Button>
+        <Button type="button" variant="ghost" :disabled="activate.processing" @click="activate.post(`/app/technicians/${technician.ulid}/activate`)">Activate</Button>
+        <p v-if="activate.errors.status" class="w-full text-sm text-red-700">{{ activate.errors.status }}</p>
     </form>
     <Deferred data="availability">
         <template #fallback><p class="mt-8 text-sm text-muted">Loading availability…</p></template>

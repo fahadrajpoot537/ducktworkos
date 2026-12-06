@@ -22,6 +22,7 @@ use App\Support\Authorization\PermissionCache;
 use App\Support\Authorization\RoleRank;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -37,23 +38,13 @@ final class UserController extends Controller
         $this->authorize('viewAny', User::class);
         $company = $this->company();
 
-        $invitations = Invitation::query()
-            ->select(['id', 'ulid', 'company_id', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at'])
-            ->whereNull('accepted_at')
-            ->latest('id')
-            ->limit(20)
-            ->get()
-            ->map(fn (Invitation $invitation): array => [
-                'ulid' => $invitation->ulid,
-                'email' => $invitation->email,
-                'role' => $invitation->role,
-                'expires_at' => $invitation->expires_at?->toIso8601String(),
-                'revoked' => $invitation->revoked_at !== null,
-            ]);
+        $open = $this->invitationList(open: true);
+        $revoked = $this->invitationList(open: false);
 
         return Inertia::render('App/Users/Index', [
             'users' => $query->paginate($request)->through(fn (User $member): array => $this->presentUser($member)),
-            'invitations' => $invitations,
+            'invitations' => $open,
+            'revoked_invitations' => $revoked,
             'roles' => Role::query()->where('company_id', $company->id)->orderBy('name')->pluck('name'),
             'filters' => ['search' => $request->string('search')->toString()],
         ]);
@@ -169,6 +160,8 @@ final class UserController extends Controller
             'token' => $plain,
         ]);
         $company = $this->company();
+        session()->flash('invite_url', $url);
+
         Mail::to($invitation->email)->send(new InvitationMail(
             $company->name,
             $invitation->role,
@@ -187,6 +180,27 @@ final class UserController extends Controller
         $audit->log('invitation.revoked', 'Revoked an invitation.', $invitation);
 
         return back()->with('success', 'Invitation revoked.');
+    }
+
+    /**
+     * @return Collection<int, array{ulid: string, email: string, role: string, expires_at: string|null}>
+     */
+    private function invitationList(bool $open): Collection
+    {
+        return Invitation::query()
+            ->select(['id', 'ulid', 'company_id', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at'])
+            ->whereNull('accepted_at')
+            ->when($open, fn ($query) => $query->whereNull('revoked_at'))
+            ->when(! $open, fn ($query) => $query->whereNotNull('revoked_at'))
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (Invitation $invitation): array => [
+                'ulid' => $invitation->ulid,
+                'email' => $invitation->email,
+                'role' => $invitation->role,
+                'expires_at' => $invitation->expires_at?->toIso8601String(),
+            ]);
     }
 
     /**

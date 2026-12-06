@@ -19,6 +19,8 @@ use App\Models\User;
 use App\Services\Billing\BillingGateway;
 use App\Services\Billing\SubscriptionStateMachine;
 use App\Support\Audit\AuditLogger;
+use App\Support\Billing\Money;
+use App\Support\Dates\CalendarDate;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +28,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 final class SubscriptionAdminController extends Controller
 {
@@ -55,6 +58,7 @@ final class SubscriptionAdminController extends Controller
                     'plan' => $subscription->plan?->name,
                     'status' => $subscription->status->value,
                     'price_per_seat_cents' => $subscription->price_per_seat_cents_snapshot,
+                    'price' => Money::ofCents($subscription->price_per_seat_cents_snapshot)->format(strtoupper($subscription->currency)),
                     'currency' => $subscription->currency,
                     'seat_limit' => $subscription->seat_limit,
                     'trial_ends_at' => $subscription->trial_ends_at?->toDateString(),
@@ -87,13 +91,17 @@ final class SubscriptionAdminController extends Controller
                     'plan' => $subscription->plan?->name,
                     'plan_ulid' => $subscription->plan?->ulid,
                     'price_per_seat_cents' => $subscription->price_per_seat_cents_snapshot,
+                    'price' => Money::ofCents($subscription->price_per_seat_cents_snapshot)->format(strtoupper($subscription->currency)),
                     'currency' => $subscription->currency,
                     'interval' => $subscription->interval->value,
                     'min_seats' => $subscription->min_seats_snapshot,
                     'seat_limit' => $subscription->seat_limit,
                     'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+                    'trial_ends_on' => CalendarDate::format($subscription->trial_ends_at),
                     'period_end' => $subscription->current_period_end?->toIso8601String(),
+                    'renews_on' => CalendarDate::format($subscription->current_period_end),
                     'grace_ends_at' => $subscription->grace_ends_at?->toIso8601String(),
+                    'grace_ends_on' => CalendarDate::format($subscription->grace_ends_at),
                 ] : null,
             ];
         }, 'Viewed company billing');
@@ -113,8 +121,10 @@ final class SubscriptionAdminController extends Controller
                     'number' => $invoice->number,
                     'status' => $invoice->status->value,
                     'total_cents' => $invoice->total_cents,
+                    'total' => Money::ofCents($invoice->total_cents)->format(strtoupper($record->currency ?: 'USD')),
                     'seats_billed' => $invoice->seats_billed,
                     'due_at' => $invoice->due_at?->toDateString(),
+                    'due_on' => CalendarDate::format($invoice->due_at),
                     'paid_at' => $invoice->paid_at?->toDateString(),
                 ]), 'Viewed company invoices')),
             'plans' => Plan::query()->select(['ulid', 'name', 'slug'])->orderBy('sort_order')->get()->map(fn (Plan $plan): array => [
@@ -269,18 +279,24 @@ final class SubscriptionAdminController extends Controller
     {
         $data = $request->validate([
             'invoice_ulid' => ['required', 'string', 'size:26'],
-            'amount_cents' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'string', 'max:12'],
             'method' => ['required', 'string', 'max:40'],
             'reference' => ['nullable', 'string', 'max:120'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
+
+        try {
+            $amountCents = Money::centsFromMajor($data['amount']);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
+        }
         $record = Company::query()->where('ulid', $company)->firstOrFail();
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
-        Tenancy::without(function () use ($record, $data, $gateway, $actor, $audit): void {
+        Tenancy::without(function () use ($record, $data, $amountCents, $gateway, $actor, $audit): void {
             $invoice = BillingInvoice::query()->where('company_id', $record->id)->where('ulid', $data['invoice_ulid'])->firstOrFail();
-            $payment = $gateway->recordPayment($invoice, (int) $data['amount_cents'], $data['method'], $data['reference'] ?? null, $actor);
+            $payment = $gateway->recordPayment($invoice, $amountCents, $data['method'], $data['reference'] ?? null, $actor);
             $audit->log('billing.payment_recorded', 'Recorded a manual payment.', $payment, [
                 'reason' => $data['reason'],
                 'amount_cents' => $payment->amount_cents,

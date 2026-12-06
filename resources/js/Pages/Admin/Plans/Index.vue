@@ -17,6 +17,7 @@ defineProps<{
         slug: string;
         currency: string;
         price_per_seat_cents: number;
+        price: string;
         billing_interval: string;
         min_seats: number;
         max_seats: number | null;
@@ -29,7 +30,7 @@ defineProps<{
 const columns = [
     { key: 'name', label: 'Name' },
     { key: 'slug', label: 'Slug' },
-    { key: 'price_per_seat_cents', label: 'Price / seat (cents)' },
+    { key: 'price', label: 'Price / seat' },
     { key: 'billing_interval', label: 'Interval' },
     { key: 'min_seats', label: 'Min seats' },
 ];

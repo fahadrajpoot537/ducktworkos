@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Companies\ProvisionCompany;
 use App\Enums\RoleName;
+use App\Models\CompanyProfile;
 use App\Models\Customer;
 use App\Models\User;
 use App\Services\SettingsService;
@@ -102,6 +103,42 @@ it('rejects a spoofed image and stores a real png under the company path', funct
     $this->actingAs($admin)->get('/app/settings/branding')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('branding.logo_url', fn (string $url): bool => str_starts_with($url, $prefix)));
+
+    $logo = $files[0];
+    $this->get('/storage/'.$logo)->assertOk();
+
+    $this->actingAs($admin)->post('/app/settings/branding', [
+        'primary_color' => '#011441',
+        'accent_color' => '#fec506',
+        'remove_logo' => true,
+    ])->assertRedirect();
+
+    Storage::disk('public')->assertMissing($logo);
+    $this->actingAs($admin)->get('/app/settings/branding')
+        ->assertInertia(fn (Assert $page) => $page->where('branding.logo_url', null));
+    $this->actingAs($admin)->get('/app/settings/profile')
+        ->assertInertia(fn (Assert $page) => $page->where('logo_url', null));
+});
+
+it('serves a stored logo without a public storage symlink', function () {
+    Storage::fake('public');
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    Storage::disk('public')->put('companies/demo/branding/logo.png', $png === false ? '' : $png);
+
+    $this->get('/storage/companies/demo/branding/logo.png')->assertOk();
+    $this->get('/storage/companies/'.rawurlencode('../secret.txt'))->assertNotFound();
+});
+
+it('keeps company settings and billing closed for a technician', function () {
+    [, $company] = workspace();
+    $technician = User::factory()->forCompany($company)->create();
+    app(TenantContext::class)->set($company->id);
+    app(ProvisionCompany::class)->assign($technician, RoleName::Technician);
+
+    $this->actingAs($technician)->get('/app/settings/profile')->assertForbidden();
+    $this->actingAs($technician)->get('/app/settings/workspace')->assertForbidden();
+    $this->actingAs($technician)->get('/app/settings/branding')->assertForbidden();
+    $this->actingAs($technician)->get('/app/settings/billing')->assertForbidden();
 });
 
 it('forgets cached settings when the workspace is saved', function () {
@@ -164,6 +201,44 @@ it('grants customers.view back to a company role that is missing it', function (
     app(ProvisionCompany::class)->ensureRolePermissions($company);
 
     $this->actingAs($admin->fresh())->get('/app/customers')->assertOk();
+});
+
+it('stores a country code and rejects a country name', function () {
+    [$admin] = workspace();
+
+    $this->actingAs($admin)->get('/app/settings/profile')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('countries', function (mixed $countries): bool {
+            $match = collect($countries)->first(fn (array $country): bool => $country['value'] === 'US');
+
+            return is_array($match) && $match['label'] === 'United States';
+        }));
+
+    $this->actingAs($admin)->put('/app/settings/profile', [
+        'legal_name' => 'Harbor Mechanical',
+        'country' => 'us',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(CompanyProfile::query()->value('country'))->toBe('US');
+
+    $this->actingAs($admin)->from('/app/settings/profile')->put('/app/settings/profile', [
+        'legal_name' => 'Harbor Mechanical',
+        'country' => 'United States',
+    ])->assertRedirect()->assertSessionHasErrors('country');
+
+    expect(CompanyProfile::query()->value('country'))->toBe('US');
+
+    $this->actingAs($admin)->put('/app/settings/profile', [
+        'legal_name' => 'Harbor Mechanical',
+        'country' => 'XX',
+    ])->assertSessionHasErrors('country');
+
+    $this->actingAs($admin)->put('/app/settings/profile', [
+        'legal_name' => 'Harbor Mechanical',
+        'country' => '',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(CompanyProfile::query()->value('country'))->toBeNull();
 });
 
 function cold(User $user): void

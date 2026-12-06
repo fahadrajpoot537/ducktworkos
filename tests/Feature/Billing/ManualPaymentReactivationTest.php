@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\Subscription;
 use App\Models\SubscriptionEvent;
 use App\Services\Billing\SubscriptionStateMachine;
+use App\Support\Billing\Money;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -169,7 +170,7 @@ function payInvoice(Company $company, string $invoiceUlid, int $amount): TestRes
     return test()->actingAs($platform)->from('/admin/subscriptions/'.$company->ulid)
         ->post('/admin/subscriptions/'.$company->ulid.'/payments', [
             'invoice_ulid' => $invoiceUlid,
-            'amount_cents' => $amount,
+            'amount' => Money::majorFromCents($amount),
             'method' => 'check',
             'reference' => '100',
             'reason' => 'Check received.',

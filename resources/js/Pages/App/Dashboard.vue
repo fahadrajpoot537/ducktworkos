@@ -29,7 +29,9 @@ const props = defineProps<{
         total_cents: number;
         amount: string;
         trial_ends_at: string | null;
+        trial_ends_on: string;
         period_end: string | null;
+        renews_on: string;
         seats: { active: number; billable: number; total_cents: number; cap: number | null };
     } | null;
     team: Array<{ role: string; count: number }> | null;
@@ -413,7 +415,8 @@ const donut = computed(() => {
                 </div>
                 <p class="mt-4 text-xs font-medium text-[#E8F3FC]">{{ subscription.plan ?? 'Plan' }} · {{ subscription.status }} · {{ subscription.interval }}</p>
                 <p class="mt-1 text-2xl font-extrabold">{{ subscription.amount }} this period</p>
-                <p class="mt-2 text-[11px] leading-5 text-slate-400">Trial ends {{ when(subscription.trial_ends_at) }} · Renews {{ when(subscription.period_end) }}</p>
+                <p v-if="subscription.status === 'trialing'" class="mt-2 text-[11px] leading-5 text-slate-400">Trial ends {{ subscription.trial_ends_on }}</p>
+                <p v-else class="mt-2 text-[11px] leading-5 text-slate-400">Renews {{ subscription.renews_on }}</p>
                 <div class="absolute inset-x-6 bottom-6">
                     <div class="mb-1.5 flex justify-between text-xs font-semibold text-[#E8F3FC]">
                         <span>{{ subscription.seats.active }} active seats</span>

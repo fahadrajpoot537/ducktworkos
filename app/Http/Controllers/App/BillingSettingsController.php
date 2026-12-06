@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Services\Billing\SeatCalculator;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\BillingSuspensionAccess;
+use App\Support\Billing\Money;
+use App\Support\Dates\CalendarDate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -46,12 +48,15 @@ final class BillingSettingsController extends Controller
                 : 'Your account is suspended.',
             'support_email' => PlatformSetting::get('support.email'),
             'amount_due_cents' => (int) $overdue->sum('total_cents'),
+            'amount_due' => Money::ofCents((int) $overdue->sum('total_cents'))->format(strtoupper($subscription?->currency ?? $company->currency ?? 'USD')),
             'overdue_invoices' => $overdue->map(fn (BillingInvoice $invoice): array => [
                 'ulid' => $invoice->ulid,
                 'number' => $invoice->number,
                 'status' => $invoice->status->value,
                 'total_cents' => $invoice->total_cents,
+                'total' => Money::ofCents($invoice->total_cents)->format(strtoupper($subscription?->currency ?? $company->currency ?? 'USD')),
                 'due_at' => $invoice->due_at?->toDateString(),
+                'due_on' => CalendarDate::format($invoice->due_at),
             ])->all(),
             'subscription' => $subscription instanceof Subscription ? [
                 'status' => $subscription->status->value,
@@ -59,15 +64,20 @@ final class BillingSettingsController extends Controller
                 'currency' => $subscription->currency,
                 'interval' => $subscription->interval->value,
                 'price_per_seat_cents' => $subscription->price_per_seat_cents_snapshot,
+                'amount' => Money::ofCents($quote['total_cents'] ?? 0)->format(strtoupper($subscription->currency)),
                 'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+                'trial_ends_on' => CalendarDate::format($subscription->trial_ends_at),
                 'period_end' => $subscription->current_period_end?->toIso8601String(),
+                'renews_on' => CalendarDate::format($subscription->current_period_end),
                 'grace_ends_at' => $subscription->grace_ends_at?->toIso8601String(),
+                'grace_ends_on' => CalendarDate::format($subscription->grace_ends_at),
                 'seats' => $quote,
             ] : null,
             'plans' => Plan::query()->where('is_public', true)->where('is_active', true)->orderBy('sort_order')->get()->map(fn (Plan $plan): array => [
                 'ulid' => $plan->ulid,
                 'name' => $plan->name,
                 'price_per_seat_cents' => $plan->price_per_seat_cents,
+                'price' => Money::ofCents($plan->price_per_seat_cents)->format(strtoupper($plan->currency)),
                 'currency' => $plan->currency,
                 'interval' => $plan->billing_interval->value,
                 'min_seats' => $plan->min_seats,
@@ -82,10 +92,14 @@ final class BillingSettingsController extends Controller
                     'number' => $invoice->number,
                     'status' => $invoice->status->value,
                     'total_cents' => $invoice->total_cents,
+                    'total' => Money::ofCents($invoice->total_cents)->format(strtoupper($subscription?->currency ?? $company->currency ?? 'USD')),
                     'seats_billed' => $invoice->seats_billed,
                     'period_start' => $invoice->period_start->toDateString(),
                     'period_end' => $invoice->period_end->toDateString(),
+                    'period_start_on' => CalendarDate::format($invoice->period_start),
+                    'period_end_on' => CalendarDate::format($invoice->period_end),
                     'due_at' => $invoice->due_at?->toDateString(),
+                    'due_on' => CalendarDate::format($invoice->due_at),
                 ])),
         ]);
     }

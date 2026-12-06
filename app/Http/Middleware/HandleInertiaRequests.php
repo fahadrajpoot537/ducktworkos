@@ -108,6 +108,11 @@ class HandleInertiaRequests extends Middleware
 
                     return is_string($value) ? $value : null;
                 },
+                'invite_url' => function () use ($request): ?string {
+                    $value = $request->session()->get('invite_url');
+
+                    return is_string($value) ? $value : null;
+                },
             ],
             'auth' => [
                 'user' => $authUser,

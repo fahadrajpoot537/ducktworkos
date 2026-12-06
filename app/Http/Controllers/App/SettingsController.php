@@ -13,11 +13,13 @@ use App\Services\BrandingService;
 use App\Services\SettingsService;
 use App\Support\Audit\AuditLogger;
 use App\Support\Branding\Contrast;
+use App\Support\Countries;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,13 +27,14 @@ use Intervention\Image\Laravel\Facades\Image;
 
 final class SettingsController extends Controller
 {
-    public function profile(): Response
+    public function profile(BrandingService $branding): Response
     {
         $company = $this->company();
         $this->authorize('update', $company);
         $profile = CompanyProfile::query()->first();
 
         return Inertia::render('App/Settings/Profile', [
+            'logo_url' => $branding->forCompany($company)['logo_url'],
             'profile' => [
                 'legal_name' => $profile?->legal_name,
                 'email' => $profile?->email,
@@ -45,6 +48,7 @@ final class SettingsController extends Controller
                 'tax_number' => $profile?->tax_number,
                 'license_number' => $profile?->license_number,
             ],
+            'countries' => Countries::options(),
         ]);
     }
 
@@ -52,6 +56,13 @@ final class SettingsController extends Controller
     {
         $company = $this->company();
         $this->authorize('update', $company);
+        $country = $request->input('country');
+
+        if (is_string($country)) {
+            $country = strtoupper(trim($country));
+            $request->merge(['country' => $country === '' ? null : $country]);
+        }
+
         $data = $request->validate([
             'legal_name' => ['required', 'string', 'max:160'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -62,7 +73,7 @@ final class SettingsController extends Controller
             'city' => ['nullable', 'string', 'max:80'],
             'region' => ['nullable', 'string', 'max:80'],
             'postal_code' => ['nullable', 'string', 'max:20'],
-            'country' => ['nullable', 'string', 'size:2'],
+            'country' => ['nullable', 'string', 'size:2', Rule::in(Countries::codes())],
             'tax_number' => ['nullable', 'string', 'max:64'],
             'license_number' => ['nullable', 'string', 'max:80'],
         ]);
@@ -144,6 +155,8 @@ final class SettingsController extends Controller
             'invoice_footer' => ['nullable', 'string', 'max:500'],
             'logo' => ['nullable', 'file', 'max:2048'],
             'favicon' => ['nullable', 'file', 'max:2048'],
+            'remove_logo' => ['sometimes', 'boolean'],
+            'remove_favicon' => ['sometimes', 'boolean'],
         ]);
 
         if (! Contrast::acceptable($data['primary_color'], $data['accent_color'])) {
@@ -160,11 +173,21 @@ final class SettingsController extends Controller
         ]);
 
         if ($request->file('logo') instanceof UploadedFile) {
+            $previous = $record->logo_path;
             $record->logo_path = $this->storeImage($company, $request->file('logo'), 'logo');
+            $this->deleteStored($previous);
+        } elseif ($request->boolean('remove_logo')) {
+            $this->deleteStored($record->logo_path);
+            $record->logo_path = null;
         }
 
         if ($request->file('favicon') instanceof UploadedFile) {
+            $previous = $record->favicon_path;
             $record->favicon_path = $this->storeImage($company, $request->file('favicon'), 'favicon');
+            $this->deleteStored($previous);
+        } elseif ($request->boolean('remove_favicon')) {
+            $this->deleteStored($record->favicon_path);
+            $record->favicon_path = null;
         }
 
         $record->save();
@@ -197,6 +220,15 @@ final class SettingsController extends Controller
         Storage::disk($disk)->put($relative, (string) $encoded);
 
         return $relative;
+    }
+
+    private function deleteStored(?string $path): void
+    {
+        if ($path === null || $path === '') {
+            return;
+        }
+
+        Storage::disk((string) config('unitledger.uploads.disk', 'public'))->delete($path);
     }
 
     private function company(): Company
