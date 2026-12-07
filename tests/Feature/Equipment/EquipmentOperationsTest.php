@@ -174,7 +174,9 @@ it('rejects unsafe uploads and keeps files off the public disk', function () {
     $this->actingAs($admin)->post('/app/equipment/'.$unit->ulid.'/files', [
         'kind' => 'document',
         'file' => new UploadedFile($docx, 'service.notes.docx', 'application/zip', null, true),
-    ])->assertRedirect()->assertSessionDoesntHaveErrors();
+    ])->assertRedirect()->assertSessionDoesntHaveErrors()->assertSessionMissing('error');
+
+    expect(EquipmentFile::query()->where('original_name', 'service.notes.docx')->exists())->toBeTrue();
 
     $file = EquipmentFile::query()->where('original_name', 'unit.jpg')->firstOrFail();
     expect(EquipmentFile::query()->where('original_name', 'WhatsApp Image 2026-12-07 at 7.13.45 PM.jpeg')->exists())->toBeTrue();

@@ -82,8 +82,12 @@ final class EquipmentFileStore
         $file->setAttribute('sha256', $hash);
         $file->setAttribute('uploaded_by', $actor?->getKey());
 
-        if ($extension !== 'pdf') {
-            $image = imagecreatefromstring($bytes);
+        if (in_array($extension, ['jpg', 'png', 'webp', 'gif', 'bmp', 'tiff', 'heic', 'heif', 'avif'], true)) {
+            try {
+                $image = @imagecreatefromstring($bytes);
+            } catch (\Throwable) {
+                $image = false;
+            }
 
             if ($image !== false) {
                 $file->setAttribute('width', imagesx($image));
@@ -119,7 +123,11 @@ final class EquipmentFileStore
             return;
         }
 
-        $image = imagecreatefromstring($bytes);
+        try {
+            $image = @imagecreatefromstring($bytes);
+        } catch (\Throwable) {
+            return;
+        }
 
         if ($image === false) {
             return;
