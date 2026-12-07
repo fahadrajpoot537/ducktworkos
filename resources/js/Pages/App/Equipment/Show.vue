@@ -62,6 +62,21 @@ const replacement = useForm({ reason: '', manufacturer: props.equipment.manufact
 const dismissal = useForm({ reason: '', until: '' });
 const history = useForm({ event_type: 'note', occurred_at: '', summary: '', is_failure: false, corrects_ulid: '' });
 const upload = useForm<{ kind: string; file: File | null }>({ kind: 'photo', file: null });
+const fileName = ref('');
+
+function chooseFile(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    upload.file = file;
+    fileName.value = file?.name ?? '';
+}
+
+function submitFile(): void {
+    upload.post(`/app/equipment/${props.equipment.ulid}/files`, { forceFormData: true });
+}
+
+function fileHref(ulid: string): string {
+    return `/app/equipment/${props.equipment.ulid}/files/${ulid}`;
+}
 
 function save(): void {
     form.put(`/app/equipment/${props.equipment.ulid}`);
@@ -166,18 +181,32 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
         <SectionError @retry="reload('files')">
             <Deferred data="files">
                 <template #fallback><p class="text-sm text-muted">Loading files…</p></template>
-                <form v-if="can.includes('equipment.files.upload')" class="mb-4 rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="upload.post(`/app/equipment/${equipment.ulid}/files`)">
+                <form v-if="can.includes('equipment.files.upload')" class="mb-4 rounded-xl bg-surface p-4 ring-1 ring-line" @submit.prevent="submitFile">
                     <FormErrors :errors="upload.errors" />
                     <Select id="kind" v-model="upload.kind" label="Kind" :options="[{ value: 'photo', label: 'Photo' }, { value: 'document', label: 'Document' }, { value: 'nameplate', label: 'Nameplate' }]" />
-                    <input class="mt-3 block text-sm" type="file" @change="upload.file = ($event.target as HTMLInputElement).files?.[0] ?? null">
-                    <p v-if="upload.errors.file" class="mt-1 text-sm text-red-700">{{ upload.errors.file }}</p>
-                    <Button class="mt-3" type="submit" :disabled="upload.processing">Upload</Button>
+                    <label for="equipment-file" class="mt-4 flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center hover:border-brand">
+                        <input id="equipment-file" class="sr-only" type="file" accept="image/*,.heic,.heif,.avif,.tif,.tiff,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx" @change="chooseFile">
+                        <span class="inline-flex rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Choose photo or file</span>
+                        <span class="mt-3 max-w-full truncate text-sm font-medium text-ink">{{ fileName || 'No file selected' }}</span>
+                        <span class="mt-1 max-w-sm text-xs text-muted">Any photo, plus PDF, Word, Excel, PowerPoint, and text.</span>
+                    </label>
+                    <p v-if="upload.errors.file" class="mt-2 text-sm text-red-700">{{ upload.errors.file }}</p>
+                    <Button class="mt-4" type="submit" :disabled="upload.processing || !upload.file">{{ upload.processing ? 'Uploading…' : 'Upload' }}</Button>
                 </form>
                 <p v-if="!files?.length" class="text-sm text-muted">No files yet.</p>
                 <ul class="space-y-3">
-                    <li v-for="file in files ?? []" :key="file.ulid" class="flex items-center justify-between rounded-xl bg-surface p-3 ring-1 ring-line">
-                        <a :href="`/app/equipment/${equipment.ulid}/files/${file.ulid}`" class="text-sm font-semibold text-brand">{{ file.original_name }}</a>
-                        <img :src="`/app/equipment/${equipment.ulid}/files/${file.ulid}/thumbnail`" alt="" class="h-12 w-12 rounded object-cover" loading="lazy">
+                    <li v-for="file in files ?? []" :key="file.ulid" class="flex flex-wrap items-center gap-3 rounded-xl bg-surface p-3 ring-1 ring-line">
+                        <a v-if="file.mime.startsWith('image/')" :href="fileHref(file.ulid)" target="_blank" rel="noopener" class="shrink-0">
+                            <img :src="`${fileHref(file.ulid)}/thumbnail`" :alt="file.original_name" class="h-16 w-16 rounded-lg object-cover ring-1 ring-line" loading="lazy">
+                        </a>
+                        <span v-else class="shrink-0 rounded-lg bg-canvas px-2 py-1 text-xs font-semibold uppercase text-muted">{{ file.kind }}</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-sm font-semibold text-ink">{{ file.original_name }}</p>
+                            <div class="mt-1 flex gap-3">
+                                <a :href="fileHref(file.ulid)" target="_blank" rel="noopener" class="text-sm font-semibold text-brand">Open</a>
+                                <a :href="`${fileHref(file.ulid)}?download=1`" class="text-sm font-semibold text-brand">Download</a>
+                            </div>
+                        </div>
                     </li>
                 </ul>
             </Deferred>

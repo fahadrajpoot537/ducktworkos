@@ -1,1 +1,0 @@
-import{_ as o}from"./_plugin-vue_export-helper-DlAUqK2U.js";import{o as r,c as s,C as n}from"./app-DCNMBObt.js";const c={},t={class:"rounded-xl bg-surface p-6 shadow-sm ring-1 ring-line"};function a(e,_){return r(),s("section",t,[n(e.$slots,"default")])}const l=o(c,[["render",a]]);export{l as C};

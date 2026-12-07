@@ -18,13 +18,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class EquipmentFileStore
 {
+    private const DEFAULT_TYPES = 'jpg,png,webp,gif,bmp,tiff,heic,heif,avif,pdf,txt,csv,doc,docx,xls,xlsx,ppt,pptx';
+
     public function __construct(private readonly VirusScanner $scanner) {}
 
     public function store(Equipment $equipment, UploadedFile $upload, string $kind, ?User $actor): EquipmentFile
     {
         $original = $this->originalName($upload);
 
-        if (substr_count($original, '.') > 1) {
+        if ($this->hidesAnotherExtension($original)) {
             throw ValidationException::withMessages(['file' => 'Use a file name with a single extension, such as photo.jpg.']);
         }
 
@@ -53,15 +55,16 @@ final class EquipmentFileStore
             throw ValidationException::withMessages(['file' => 'This unit has reached its file limit.']);
         }
 
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
-        $extension = $this->extension(is_string($mime) ? $mime : '');
+        $detected = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        $mime = $this->recognizedMime($path, is_string($detected) ? $detected : '');
+        $extension = $this->extension($mime);
 
         if ($extension === null) {
-            throw ValidationException::withMessages(['file' => 'Use a JPG, PNG, WEBP, or PDF file.']);
+            throw ValidationException::withMessages(['file' => 'Use a photo, or a PDF, Word, Excel, PowerPoint, or text file.']);
         }
 
         $this->scanner->scan($path);
-        $bytes = $extension === 'pdf' ? $this->pdfBytes($path) : $this->imageBytes($path, $extension);
+        $bytes = $this->payload($path, $extension);
         $hash = hash('sha256', $bytes);
         $company = Company::query()->find($equipment->getAttributes()['company_id'] ?? null);
         $companyUlid = $company instanceof Company ? $company->ulid : 'company';
@@ -74,12 +77,7 @@ final class EquipmentFileStore
         ]);
         $file->equipment_id = $equipment->id;
         $file->setAttribute('stored_path', $stored);
-        $file->setAttribute('mime', match ($extension) {
-            'png' => 'image/png',
-            'webp' => 'image/webp',
-            'pdf' => 'application/pdf',
-            default => 'image/jpeg',
-        });
+        $file->setAttribute('mime', $this->storedMime($extension));
         $file->setAttribute('size_bytes', strlen($bytes));
         $file->setAttribute('sha256', $hash);
         $file->setAttribute('uploaded_by', $actor?->getKey());
@@ -156,26 +154,40 @@ final class EquipmentFileStore
         $file->save();
     }
 
-    public function stream(EquipmentFile $file, bool $thumbnail): StreamedResponse
+    public function stream(EquipmentFile $file, bool $thumbnail, bool $download = false): StreamedResponse
     {
-        $column = $thumbnail ? 'thumbnail_path' : 'stored_path';
-        $path = $file->getAttribute($column);
+        if ($thumbnail && ! is_string($file->getAttribute('thumbnail_path'))) {
+            $this->writeThumbnail($file);
+        }
 
-        if (! is_string($path) || $path === '' || ! Storage::disk($this->diskName())->exists($path)) {
+        $disk = Storage::disk($this->diskName());
+        $path = $thumbnail ? $file->getAttribute('thumbnail_path') : $file->getAttribute('stored_path');
+        $mime = $thumbnail ? 'image/jpeg' : (string) $file->getAttribute('mime');
+        $name = $thumbnail ? 'thumbnail.jpg' : (string) $file->getAttribute('original_name');
+
+        if ($thumbnail && (! is_string($path) || $path === '' || ! $disk->exists($path))) {
+            $original = $file->getAttribute('stored_path');
+            $originalMime = (string) $file->getAttribute('mime');
+
+            if (is_string($original) && $original !== '' && $disk->exists($original) && $this->browserCanShow($originalMime)) {
+                $path = $original;
+                $mime = $originalMime;
+                $name = (string) $file->getAttribute('original_name');
+            }
+        }
+
+        if (! is_string($path) || $path === '' || ! $disk->exists($path)) {
             abort(404);
         }
 
-        $mime = $thumbnail ? 'image/jpeg' : (string) $file->getAttribute('mime');
-        $name = $thumbnail ? 'thumbnail.jpg' : (string) $file->getAttribute('original_name');
-        $hash = (string) $file->getAttribute('sha256');
+        $safe = $this->safeFilename($name === '' ? 'file' : $name);
 
-        return Storage::disk($this->diskName())->response($path, $name, [
+        return $disk->response($path, $safe, [
             'Content-Type' => $mime,
-            'Content-Disposition' => 'inline; filename="'.$this->safeFilename($name).'"',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, max-age=300',
-            'ETag' => '"'.$hash.'"',
-        ]);
+            'ETag' => '"'.(string) $file->getAttribute('sha256').'"',
+        ], $download ? 'attachment' : 'inline');
     }
 
     public function purgeExpired(): int
@@ -222,6 +234,29 @@ final class EquipmentFileStore
         }
     }
 
+    private function hidesAnotherExtension(string $name): bool
+    {
+        $parts = explode('.', $name);
+
+        if (count($parts) < 3) {
+            return false;
+        }
+
+        $blocked = [
+            'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8',
+            'exe', 'js', 'mjs', 'html', 'htm', 'svg', 'shtml', 'cgi', 'pl', 'py',
+            'asp', 'aspx', 'jsp', 'sh', 'bat', 'cmd', 'com', 'scr', 'dll', 'hta', 'jar',
+        ];
+
+        foreach (array_slice($parts, 1, -1) as $part) {
+            if (in_array(strtolower(trim($part)), $blocked, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function originalName(UploadedFile $upload): string
     {
         $name = basename(str_replace('\\', '/', $upload->getClientOriginalName()));
@@ -230,22 +265,250 @@ final class EquipmentFileStore
         return $name === '' ? 'file' : $name;
     }
 
+    private function recognizedMime(string $path, string $mime): string
+    {
+        if (in_array($mime, ['application/zip', 'application/x-zip-compressed', 'application/octet-stream', ''], true)) {
+            return $this->officeMime($path) ?? $this->sniffedMime($path) ?? $mime;
+        }
+
+        return $mime;
+    }
+
     private function extension(string $mime): ?string
     {
-        $allowed = array_filter(array_map('trim', explode(',', (string) PlatformSetting::get('equipment.files.allowed', 'jpg,png,webp,pdf'))));
-        $map = [
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            'application/pdf' => 'pdf',
-        ];
-        $extension = $map[$mime] ?? null;
-
-        if ($extension === null || ! in_array($extension, $allowed, true)) {
+        if ($mime === '' || $mime === 'image/svg+xml') {
             return null;
         }
 
-        return $extension;
+        $map = [
+            'image/jpeg' => 'jpg',
+            'image/jpg' => 'jpg',
+            'image/pjpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            'image/bmp' => 'bmp',
+            'image/x-ms-bmp' => 'bmp',
+            'image/tiff' => 'tiff',
+            'image/tif' => 'tiff',
+            'image/heic' => 'heic',
+            'image/heif' => 'heif',
+            'image/heic-sequence' => 'heic',
+            'image/heif-sequence' => 'heif',
+            'image/avif' => 'avif',
+            'application/pdf' => 'pdf',
+            'text/plain' => 'txt',
+            'text/csv' => 'csv',
+            'application/csv' => 'csv',
+            'text/comma-separated-values' => 'csv',
+            'application/msword' => 'doc',
+            'application/vnd.ms-excel' => 'xls',
+            'application/vnd.ms-powerpoint' => 'ppt',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation' => 'pptx',
+        ];
+        $extension = $map[$mime] ?? null;
+
+        if ($extension === null && str_starts_with($mime, 'image/')) {
+            $subtype = strtolower((string) preg_replace('/[^a-z0-9]/', '', substr($mime, 6)));
+
+            if (in_array($subtype, ['svg', 'svgxml', 'html', 'xml', 'javascript', 'js'], true)) {
+                return null;
+            }
+
+            $extension = $subtype !== '' ? substr($subtype, 0, 8) : 'img';
+        }
+
+        if ($extension === null) {
+            return null;
+        }
+
+        if (str_starts_with($mime, 'image/')) {
+            return $extension;
+        }
+
+        return in_array($extension, $this->allowedExtensions(), true) ? $extension : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allowedExtensions(): array
+    {
+        $stored = (string) PlatformSetting::get('equipment.files.allowed', self::DEFAULT_TYPES);
+        $types = array_filter(array_map('trim', explode(',', $stored.','.self::DEFAULT_TYPES)));
+
+        return array_values(array_unique($types));
+    }
+
+    private function storedMime(string $extension): string
+    {
+        return match ($extension) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            'bmp' => 'image/bmp',
+            'tiff' => 'image/tiff',
+            'heic' => 'image/heic',
+            'heif' => 'image/heif',
+            'avif' => 'image/avif',
+            'pdf' => 'application/pdf',
+            'txt' => 'text/plain',
+            'csv' => 'text/csv',
+            'doc' => 'application/msword',
+            'xls' => 'application/vnd.ms-excel',
+            'ppt' => 'application/vnd.ms-powerpoint',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            default => 'image/'.$extension,
+        };
+    }
+
+    private function payload(string $path, string $extension): string
+    {
+        return match ($extension) {
+            'pdf' => $this->pdfBytes($path),
+            'txt', 'csv' => $this->textBytes($path),
+            'doc', 'xls', 'ppt' => $this->oleBytes($path),
+            'docx' => $this->officeBytes($path, 'word/document.xml'),
+            'xlsx' => $this->officeBytes($path, 'xl/workbook.xml'),
+            'pptx' => $this->officeBytes($path, 'ppt/presentation.xml'),
+            'jpg', 'png', 'webp', 'gif', 'bmp' => $this->imageBytes($path, $extension),
+            default => $this->imageOriginal($path),
+        };
+    }
+
+    private function officeMime(string $path): ?string
+    {
+        if (! class_exists(\ZipArchive::class)) {
+            return null;
+        }
+
+        $zip = new \ZipArchive;
+
+        if ($zip->open($path) !== true) {
+            return null;
+        }
+
+        $mime = match (true) {
+            $zip->locateName('word/document.xml') !== false => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            $zip->locateName('xl/workbook.xml') !== false => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $zip->locateName('ppt/presentation.xml') !== false => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            default => null,
+        };
+        $zip->close();
+
+        return $mime;
+    }
+
+    private function sniffedMime(string $path): ?string
+    {
+        $handle = fopen($path, 'rb');
+        $head = is_resource($handle) ? fread($handle, 32) : false;
+
+        if (is_resource($handle)) {
+            fclose($handle);
+        }
+
+        if (! is_string($head) || strlen($head) < 12) {
+            return null;
+        }
+
+        if (str_starts_with($head, '%PDF')) {
+            return 'application/pdf';
+        }
+
+        if (str_starts_with($head, 'GIF87a') || str_starts_with($head, 'GIF89a')) {
+            return 'image/gif';
+        }
+
+        if (str_starts_with($head, "\xFF\xD8\xFF")) {
+            return 'image/jpeg';
+        }
+
+        if (str_starts_with($head, "\x89PNG")) {
+            return 'image/png';
+        }
+
+        if (substr($head, 0, 4) === 'RIFF' && substr($head, 8, 4) === 'WEBP') {
+            return 'image/webp';
+        }
+
+        if (str_starts_with($head, "II*\x00") || str_starts_with($head, "MM\x00*")) {
+            return 'image/tiff';
+        }
+
+        if (substr($head, 4, 4) !== 'ftyp') {
+            return null;
+        }
+
+        $brand = substr($head, 8, 4);
+
+        if (in_array($brand, ['avif', 'avis'], true)) {
+            return 'image/avif';
+        }
+
+        if (in_array($brand, ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'], true)) {
+            return 'image/heic';
+        }
+
+        return null;
+    }
+
+    private function textBytes(string $path): string
+    {
+        $bytes = file_get_contents($path);
+
+        if (! is_string($bytes) || $bytes === '' || str_contains($bytes, "\0") || str_contains($bytes, '<?')) {
+            throw ValidationException::withMessages(['file' => 'That text file could not be read.']);
+        }
+
+        return $bytes;
+    }
+
+    private function oleBytes(string $path): string
+    {
+        $bytes = file_get_contents($path);
+
+        if (! is_string($bytes) || ! str_starts_with($bytes, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) {
+            throw ValidationException::withMessages(['file' => 'That document could not be read.']);
+        }
+
+        return $bytes;
+    }
+
+    private function officeBytes(string $path, string $marker): string
+    {
+        $mime = $this->officeMime($path);
+        $bytes = file_get_contents($path);
+
+        if ($mime === null || ! is_string($bytes) || $bytes === '') {
+            throw ValidationException::withMessages(['file' => 'That document could not be read.']);
+        }
+
+        if (
+            ($marker === 'word/document.xml' && ! str_contains($mime, 'wordprocessingml'))
+            || ($marker === 'xl/workbook.xml' && ! str_contains($mime, 'spreadsheetml'))
+            || ($marker === 'ppt/presentation.xml' && ! str_contains($mime, 'presentationml'))
+        ) {
+            throw ValidationException::withMessages(['file' => 'That document could not be read.']);
+        }
+
+        return $bytes;
+    }
+
+    private function imageOriginal(string $path): string
+    {
+        $bytes = file_get_contents($path);
+        $trimmed = is_string($bytes) ? ltrim($bytes) : '';
+
+        if (! is_string($bytes) || $bytes === '' || str_starts_with($trimmed, '<') || str_starts_with($bytes, '<?')) {
+            throw ValidationException::withMessages(['file' => 'That image could not be saved. Please try a JPG or PNG.']);
+        }
+
+        return $bytes;
     }
 
     private function pdfBytes(string $path): string
@@ -277,6 +540,8 @@ final class EquipmentFileStore
         $ok = match ($extension) {
             'png' => imagepng($image),
             'webp' => function_exists('imagewebp') && imagewebp($image),
+            'gif' => imagegif($image),
+            'bmp' => function_exists('imagebmp') && imagebmp($image),
             default => imagejpeg($image, null, 90),
         };
         $bytes = ob_get_clean();
@@ -287,6 +552,11 @@ final class EquipmentFileStore
         }
 
         return $bytes;
+    }
+
+    private function browserCanShow(string $mime): bool
+    {
+        return in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'], true);
     }
 
     private function safeFilename(string $name): string

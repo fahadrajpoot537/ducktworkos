@@ -146,7 +146,38 @@ it('rejects unsafe uploads and keeps files off the public disk', function () {
         'file' => UploadedFile::fake()->createWithContent('unit.jpg', is_string($jpeg) ? $jpeg : ''),
     ])->assertRedirect();
 
-    $file = EquipmentFile::query()->firstOrFail();
+    $this->actingAs($admin)->post('/app/equipment/'.$unit->ulid.'/files', [
+        'kind' => 'photo',
+        'file' => UploadedFile::fake()->createWithContent('WhatsApp Image 2026-12-07 at 7.13.45 PM.jpeg', is_string($jpeg) ? $jpeg : ''),
+    ])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+    $gif = imagecreatetruecolor(1, 1);
+    ob_start();
+    imagegif($gif);
+    $gifBytes = ob_get_clean();
+    imagedestroy($gif);
+    $this->actingAs($admin)->post('/app/equipment/'.$unit->ulid.'/files', [
+        'kind' => 'photo',
+        'file' => UploadedFile::fake()->createWithContent('site.photo.gif', is_string($gifBytes) ? $gifBytes : ''),
+    ])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+    $this->actingAs($admin)->post('/app/equipment/'.$unit->ulid.'/files', [
+        'kind' => 'document',
+        'file' => UploadedFile::fake()->createWithContent('service notes.txt', 'Filter replaced.'),
+    ])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+    $docx = sys_get_temp_dir().DIRECTORY_SEPARATOR.'equip-'.uniqid().'.docx';
+    $zip = new ZipArchive;
+    $zip->open($docx, ZipArchive::CREATE);
+    $zip->addFromString('word/document.xml', '<document>notes</document>');
+    $zip->close();
+    $this->actingAs($admin)->post('/app/equipment/'.$unit->ulid.'/files', [
+        'kind' => 'document',
+        'file' => new UploadedFile($docx, 'service.notes.docx', 'application/zip', null, true),
+    ])->assertRedirect()->assertSessionDoesntHaveErrors();
+
+    $file = EquipmentFile::query()->where('original_name', 'unit.jpg')->firstOrFail();
+    expect(EquipmentFile::query()->where('original_name', 'WhatsApp Image 2026-12-07 at 7.13.45 PM.jpeg')->exists())->toBeTrue();
     expect($file->getAttribute('stored_path'))->toStartWith('companies/')
         ->and($file->getAttribute('thumbnail_path'))->not->toBeNull();
 
@@ -154,6 +185,17 @@ it('rejects unsafe uploads and keeps files off the public disk', function () {
     $this->actingAs($admin)->get('/app/equipment/'.$unit->ulid.'/files/'.$file->ulid)
         ->assertOk()
         ->assertHeader('x-content-type-options', 'nosniff');
+
+    $file->setAttribute('thumbnail_path', null);
+    $file->save();
+    $this->actingAs($admin)->get('/app/equipment/'.$unit->ulid.'/files/'.$file->ulid.'/thumbnail')
+        ->assertOk()
+        ->assertHeader('content-type', 'image/jpeg');
+    expect($file->fresh()?->getAttribute('thumbnail_path'))->not->toBeNull();
+
+    $download = $this->actingAs($admin)->get('/app/equipment/'.$unit->ulid.'/files/'.$file->ulid.'?download=1');
+    $download->assertOk();
+    expect((string) $download->headers->get('content-disposition'))->toContain('attachment');
 
     $this->flushSession();
     $this->actingAs($other)->get('/app/equipment/'.$unit->ulid.'/files/'.$file->ulid)->assertNotFound();

@@ -227,7 +227,7 @@ Admin has every permission below. The other roles have the marked cells.
 | `equipment.replacement.watch_age_percent` | `80` |
 | `equipment.files.max_bytes` | `10485760` |
 | `equipment.files.max_per_unit` | `20` |
-| `equipment.files.allowed` | `jpg,png,webp,pdf` |
+| `equipment.files.allowed` | `jpg,png,webp,gif,bmp,tiff,heic,heif,avif,pdf,txt,csv,doc,docx,xls,xlsx,ppt,pptx` |
 | `equipment.files.retention_days` | `30` |
 
 A company can override the warranty window with company setting `equipment.warranty_expiring_days` shaped as `{ "days": 60 }`.

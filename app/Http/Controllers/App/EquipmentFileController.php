@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Files\EquipmentFileStore;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class EquipmentFileController extends Controller
@@ -27,12 +28,12 @@ final class EquipmentFileController extends Controller
         return back()->with('success', 'Saved.');
     }
 
-    public function show(Equipment $equipment, EquipmentFile $file, EquipmentFileStore $store): StreamedResponse
+    public function show(Request $request, Equipment $equipment, EquipmentFile $file, EquipmentFileStore $store): StreamedResponse
     {
         $this->authorize('viewFiles', $equipment);
         $this->owned($equipment, $file);
 
-        return $store->stream($file, false);
+        return $store->stream($file, false, $request->boolean('download'));
     }
 
     public function thumbnail(Equipment $equipment, EquipmentFile $file, EquipmentFileStore $store): StreamedResponse
