@@ -6,6 +6,7 @@ namespace App\Services\Operations;
 
 use App\Models\PlatformSetting;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -129,46 +130,10 @@ final class FieldCatalog
 
     public function seedSettings(int $companyId): void
     {
-        $markup = (int) PlatformSetting::get('projects.default_markup_bps', '2000');
-        $lead = (int) PlatformSetting::get('agreements.lead_days', '14');
-        $buckets = PlatformSetting::get('agreements.renewal_buckets', '30,60,90');
-        $days = array_values(array_filter(array_map('intval', explode(',', (string) $buckets))));
-
-        $rows = [
-            'work_orders.tax_rate_bps' => ['bps' => 0],
-            'work_orders.availability_policy' => ['mode' => 'warn'],
-            'work_orders.notifications' => [
-                'job_scheduled' => true,
-                'job_assigned' => true,
-                'invoice_sent' => true,
-                'quote_sent' => true,
-            ],
-            'agreements.lead_days' => ['days' => $lead > 0 ? $lead : 14],
-            'agreements.visit_window_days' => ['days' => max(0, (int) PlatformSetting::get('agreements.visit_window_days', '7'))],
-            'agreements.missed_grace_days' => ['days' => 2],
-            'agreements.reminder_offsets' => ['days' => $days === [] ? [90, 60, 30] : $days],
-            'agreements.usage_warn_percent' => ['percent' => 80],
-            'agreements.reminders_enabled' => ['enabled' => true],
-            'agreements.reminder_intro' => ['text' => 'Your service agreement is coming up for renewal.'],
-            'projects.retainage_bps' => ['bps' => 0],
-            'projects.default_markup_bps' => ['bps' => max(0, $markup)],
-            'projects.over_budget_notify' => ['enabled' => true],
-        ];
-
-        foreach ($rows as $key => $value) {
-            $exists = DB::table('company_settings')->where('company_id', $companyId)->where('key', $key)->exists();
-
-            if ($exists) {
-                continue;
-            }
-
-            DB::table('company_settings')->insert([
-                'company_id' => $companyId,
-                'key' => $key,
-                'value' => json_encode($value),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        // A company_settings row is an override. Defaults stay in SettingCatalog
+        // and are read through SettingsResolver, so new companies inherit platform changes.
+        if ($companyId < 1 || ! Schema::hasTable('company_settings')) {
+            return;
         }
     }
 

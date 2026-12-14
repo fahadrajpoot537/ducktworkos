@@ -261,4 +261,107 @@ final class PermissionRegistry
 
         return $grouped;
     }
+
+    public static function label(string $permission): string
+    {
+        return self::phrases()[$permission] ?? ucwords(str_replace(['.', '-', '_'], ' ', $permission));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function groupTitles(): array
+    {
+        return [
+            'customers' => 'Customers',
+            'locations' => 'Locations',
+            'equipment' => 'Equipment',
+            'technicians' => 'Technicians',
+            'skills' => 'Skills',
+            'audit' => 'Audit',
+            'subscription' => 'Subscription',
+            'settings' => 'Settings',
+            'team' => 'Team',
+            'work-orders' => 'Jobs',
+            'work-order-notes' => 'Job notes',
+            'work-order-entries' => 'Time and materials',
+            'checklists' => 'Checklists',
+            'quotes' => 'Quotes',
+            'service-invoices' => 'Service invoices',
+            'dispatch' => 'Dispatch',
+            'work-order-types' => 'Job types',
+            'labor-rates' => 'Labor rates',
+            'agreements' => 'Agreements',
+            'agreement-templates' => 'Agreement templates',
+            'projects' => 'Projects',
+            'project-estimates' => 'Estimates',
+            'change-orders' => 'Change orders',
+            'project-costs' => 'Project costs',
+            'project-deposits' => 'Deposits',
+            'project-invoices' => 'Project invoices',
+            'profitability' => 'Profitability',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function phrases(): array
+    {
+        return [
+            'work-orders.view' => 'View assigned jobs',
+            'work-orders.view-all' => 'View every job',
+            'work-orders.create' => 'Create jobs',
+            'work-orders.update' => 'Edit jobs',
+            'work-orders.assign' => 'Assign technicians',
+            'work-orders.start' => 'Start a job',
+            'work-orders.complete' => 'Complete a job',
+            'work-orders.reopen' => 'Reopen a job',
+            'work-orders.cancel' => 'Cancel a job',
+            'work-order-notes.add' => 'Add job notes',
+            'work-order-entries.add' => 'Add time and materials',
+            'work-order-entries.manage' => 'Edit time and materials',
+            'checklists.fill' => 'Fill checklists',
+            'checklists.manage' => 'Manage checklist templates',
+            'quotes.view' => 'View quotes',
+            'quotes.create' => 'Create quotes',
+            'quotes.send' => 'Send quotes',
+            'quotes.manage' => 'Edit quotes',
+            'service-invoices.view' => 'View service invoices',
+            'service-invoices.create' => 'Create service invoices',
+            'service-invoices.send' => 'Send service invoices',
+            'service-invoices.record-payment' => 'Record payments',
+            'service-invoices.void' => 'Void service invoices',
+            'dispatch.view' => 'View the dispatch board',
+            'dispatch.manage' => 'Assign and reschedule',
+            'work-order-types.manage' => 'Manage job types',
+            'labor-rates.manage' => 'Manage labor rates',
+            'agreements.view' => 'View agreements',
+            'agreements.create' => 'Create agreements',
+            'agreements.update' => 'Edit agreements',
+            'agreements.activate' => 'Activate agreements',
+            'agreements.cancel' => 'Cancel agreements',
+            'agreements.renew' => 'Renew agreements',
+            'agreement-templates.manage' => 'Manage agreement templates',
+            'projects.view' => 'View projects',
+            'projects.create' => 'Create projects',
+            'projects.update' => 'Edit projects',
+            'projects.approve' => 'Approve projects',
+            'projects.cancel' => 'Cancel projects',
+            'project-estimates.manage' => 'Manage estimates',
+            'change-orders.manage' => 'Draft change orders',
+            'change-orders.approve' => 'Approve change orders',
+            'project-costs.add' => 'Add project costs',
+            'project-deposits.manage' => 'Manage deposits',
+            'project-invoices.create' => 'Create project invoices',
+            'project-invoices.send' => 'Send project invoices',
+            'profitability.view' => 'View profitability',
+            'equipment.files.view' => 'View equipment files',
+            'equipment.files.upload' => 'Upload equipment files',
+            'equipment.files.delete' => 'Delete equipment files',
+            'equipment.history.view' => 'View equipment history',
+            'equipment.history.add' => 'Add equipment history',
+            'locations.view-access-notes' => 'View access notes',
+        ];
+    }
 }

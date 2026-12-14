@@ -13,6 +13,7 @@ import FormErrors from '@/Components/ui/FormErrors.vue';
 import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
+import Textarea from '@/Components/ui/Textarea.vue';
 import { Deferred, Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -45,6 +46,7 @@ const props = defineProps<{
     contacts?: Array<{ ulid: string; name: string; email: string | null; phone: string | null; primary: boolean }>;
     types?: Array<{ ulid: string; name: string }>;
     refrigerants?: Array<{ ulid: string; name: string }>;
+    can_correct?: boolean;
 }>();
 
 const page = usePage();
@@ -67,6 +69,13 @@ const form = useForm({
 });
 const typeOptions = computed(() => [{ value: '', label: 'No type' }, ...(props.types ?? []).map((type) => ({ value: type.ulid, label: type.name }))]);
 const refrigerantOptions = computed(() => [{ value: '', label: 'No refrigerant' }, ...(props.refrigerants ?? []).map((type) => ({ value: type.ulid, label: type.name }))]);
+const nameplate = useForm({
+    manufacturer: props.equipment.manufacturer,
+    model: props.equipment.model ?? '',
+    serial_number: props.equipment.serial_number ?? '',
+    tonnage: props.equipment.tonnage ?? '',
+    notes: props.equipment.notes ?? '',
+});
 const move = useForm({ location_ulid: '', reason: '' });
 const reason = useForm({ reason: '' });
 const replacement = useForm({ reason: '', manufacturer: props.equipment.manufacturer, model: props.equipment.model ?? '', serial_number: '', unit_tag: props.equipment.unit_tag ?? '' });
@@ -135,6 +144,15 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
         <Input id="install_date" v-model="form.install_date" label="Install date" type="date" :error="form.errors.install_date" />
         <Input id="warranty_expiry" v-model="form.warranty_expiry" label="Warranty expiry" type="date" :error="form.errors.warranty_expiry" />
         <div v-if="can.includes('equipment.update')" class="sm:col-span-2"><Button type="submit" :disabled="form.processing">Save</Button></div>
+    </form>
+    <form v-if="tab === 'overview' && can_correct && !can.includes('equipment.update')" class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="nameplate.put(`/app/equipment/${equipment.ulid}/nameplate`)">
+        <FormErrors class="sm:col-span-2" :errors="nameplate.errors" />
+        <Input id="nameplate_manufacturer" v-model="nameplate.manufacturer" label="Manufacturer" :error="nameplate.errors.manufacturer" />
+        <Input id="nameplate_model" v-model="nameplate.model" label="Model" :error="nameplate.errors.model" />
+        <Input id="nameplate_serial" v-model="nameplate.serial_number" label="Serial number" :error="nameplate.errors.serial_number" />
+        <Input id="nameplate_tonnage" v-model="nameplate.tonnage" label="Tonnage" :error="nameplate.errors.tonnage" />
+        <Textarea id="nameplate_notes" v-model="nameplate.notes" label="Notes" :error="nameplate.errors.notes" class="sm:col-span-2" />
+        <div class="sm:col-span-2"><Button type="submit" :disabled="nameplate.processing">Save nameplate</Button></div>
     </form>
 
     <div v-if="tab === 'overview' && can.includes('equipment.move')" class="mt-8 grid gap-3 sm:grid-cols-2">

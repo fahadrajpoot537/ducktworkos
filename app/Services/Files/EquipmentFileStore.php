@@ -8,8 +8,8 @@ use App\Jobs\GenerateEquipmentThumbnail;
 use App\Models\Company;
 use App\Models\Equipment;
 use App\Models\EquipmentFile;
-use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Services\SettingsResolver;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -20,7 +20,10 @@ final class EquipmentFileStore
 {
     private const DEFAULT_TYPES = 'jpg,png,webp,gif,bmp,tiff,heic,heif,avif,pdf,txt,csv,doc,docx,xls,xlsx,ppt,pptx';
 
-    public function __construct(private readonly VirusScanner $scanner) {}
+    public function __construct(
+        private readonly VirusScanner $scanner,
+        private readonly SettingsResolver $settings,
+    ) {}
 
     public function store(Equipment $equipment, UploadedFile $upload, string $kind, ?User $actor): EquipmentFile
     {
@@ -42,13 +45,13 @@ final class EquipmentFileStore
             throw ValidationException::withMessages(['file' => 'The file is empty.']);
         }
 
-        $max = (int) PlatformSetting::get('equipment.files.max_bytes', '10485760');
+        $max = $this->settings->integer($this->companyOf($equipment), 'equipment.files.max_bytes');
 
         if (is_int($size) && $size > $max) {
             throw ValidationException::withMessages(['file' => 'That file is too large.']);
         }
 
-        $limit = (int) PlatformSetting::get('equipment.files.max_per_unit', '20');
+        $limit = $this->settings->integer($this->companyOf($equipment), 'equipment.files.max_per_unit');
         $count = EquipmentFile::query()->where('equipment_id', $equipment->id)->count();
 
         if ($count >= $limit) {
@@ -132,7 +135,7 @@ final class EquipmentFileStore
 
         $this->scanner->scan($path);
         $bytes = $pngOnly ? $this->imageBytes($path, 'png') : $this->payload($path, $extension);
-        $limit = $maxBytes ?? (int) PlatformSetting::get('equipment.files.max_bytes', '10485760');
+        $limit = $maxBytes ?? $this->settings->integer(null, 'equipment.files.max_bytes');
 
         if (strlen($bytes) > $limit) {
             throw ValidationException::withMessages(['file' => 'That file is too large.']);
@@ -248,22 +251,35 @@ final class EquipmentFileStore
 
     public function purgeExpired(): int
     {
-        $days = (int) PlatformSetting::get('equipment.files.retention_days', '30');
         $removed = 0;
 
         EquipmentFile::query()
             ->withoutGlobalScopes()
             ->onlyTrashed()
-            ->where('deleted_at', '<', now()->subDays($days))
             ->orderBy('id')
             ->chunkById(100, function ($files) use (&$removed): void {
                 foreach ($files as $file) {
+                    $company = Company::query()->find($file->getAttribute('company_id'));
+                    $days = $this->settings->integer($company instanceof Company ? $company : null, 'equipment.files.retention_days');
+                    $deleted = $file->deleted_at;
+
+                    if ($deleted === null || $deleted->greaterThan(now()->subDays($days))) {
+                        continue;
+                    }
+
                     $this->deletePhysical($file);
                     $removed++;
                 }
             });
 
         return $removed;
+    }
+
+    private function companyOf(Equipment $equipment): ?Company
+    {
+        $company = Company::query()->find($equipment->getAttribute('company_id'));
+
+        return $company instanceof Company ? $company : null;
     }
 
     public function diskName(): string
@@ -390,7 +406,7 @@ final class EquipmentFileStore
      */
     private function allowedExtensions(): array
     {
-        $stored = (string) PlatformSetting::get('equipment.files.allowed', self::DEFAULT_TYPES);
+        $stored = $this->settings->text(null, 'equipment.files.allowed');
         $types = array_filter(array_map('trim', explode(',', $stored.','.self::DEFAULT_TYPES)));
 
         return array_values(array_unique($types));

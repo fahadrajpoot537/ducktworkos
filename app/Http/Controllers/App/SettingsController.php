@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\App\CompanySettingOverridesRequest;
 use App\Models\Company;
 use App\Models\CompanyBranding;
 use App\Models\CompanyProfile;
 use App\Models\User;
 use App\Services\BrandingService;
+use App\Services\SettingsResolver;
 use App\Services\SettingsService;
 use App\Support\Audit\AuditLogger;
 use App\Support\Branding\Contrast;
 use App\Support\Countries;
+use App\Support\Settings\SettingCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -86,10 +89,24 @@ final class SettingsController extends Controller
         return back()->with('success', 'Profile saved.');
     }
 
-    public function workspace(SettingsService $settings): Response
+    public function workspace(SettingsService $settings, SettingsResolver $resolver): Response
     {
         $company = $this->company();
         $this->authorize('updateSettings', $company);
+        $fields = [];
+
+        foreach (SettingCatalog::all() as $key => $definition) {
+            $options = $definition['options'] ?? [];
+            $fields[] = [
+                'key' => $key,
+                'label' => $definition['label'],
+                'group' => $definition['group'],
+                'type' => $definition['type'],
+                'options' => $options,
+                'value' => $resolver->value($company, $key),
+                'overridden' => $settings->get($company, $key, null) !== null,
+            ];
+        }
 
         return Inertia::render('App/Settings/Workspace', [
             'settings' => [
@@ -100,7 +117,35 @@ final class SettingsController extends Controller
                 'business_hours' => $settings->get($company, 'business_hours', []),
                 'notifications' => $settings->get($company, 'notifications', ['email' => true]),
             ],
+            'fields' => $fields,
         ]);
+    }
+
+    public function updateOverrides(CompanySettingOverridesRequest $request, SettingsResolver $resolver, AuditLogger $audit): RedirectResponse
+    {
+        $company = $this->company();
+        $overrides = $request->validated('overrides');
+        $values = $request->validated('values');
+
+        if (! is_array($overrides) || ! is_array($values)) {
+            throw ValidationException::withMessages(['overrides' => 'Settings could not be read. Nothing was saved.']);
+        }
+
+        foreach (SettingCatalog::all() as $key => $definition) {
+            if (in_array($key, $overrides, true)) {
+                $resolver->putCompany($company, $key, $values[$key] ?? $definition['default']);
+
+                continue;
+            }
+
+            $resolver->clearCompany($company, $key);
+        }
+
+        $audit->log('company_settings.overridden', 'Updated company setting overrides.', $company, [
+            'keys' => array_values(array_filter($overrides, 'is_string')),
+        ]);
+
+        return back()->with('success', 'Saved.');
     }
 
     public function updateWorkspace(Request $request, SettingsService $settings, AuditLogger $audit): RedirectResponse

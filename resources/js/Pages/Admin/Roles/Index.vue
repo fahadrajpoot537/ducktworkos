@@ -18,6 +18,8 @@ const props = defineProps<{
     selected: { ulid: string; name: string; status: string } | null;
     roles: Array<{ name: string; locked: boolean; permissions: string[] }>;
     catalog: Record<string, string[]>;
+    labels?: Record<string, string>;
+    group_titles?: Record<string, string>;
     filters: { search: string };
 }>();
 
@@ -132,6 +134,8 @@ function createRole(): void {
                     <PermissionMatrix
                         :model-value="drafts[role.name] ?? []"
                         :groups="catalog"
+                        :labels="labels"
+                        :group-titles="group_titles"
                         :locked="role.name === 'admin'"
                         @update:model-value="drafts[role.name] = $event"
                     />
@@ -146,7 +150,7 @@ function createRole(): void {
             <p class="mt-1 text-sm text-muted">Use a short lowercase name, such as billing-clerk. System names stay reserved.</p>
             <form class="mt-4 space-y-4" @submit.prevent="createRole">
                 <Input id="role-name" v-model="created.name" label="Name" :error="created.errors.name" />
-                <PermissionMatrix v-model="created.permissions" :groups="catalog" />
+                <PermissionMatrix v-model="created.permissions" :groups="catalog" :labels="labels" :group-titles="group_titles" />
                 <Button type="submit" :disabled="created.processing">Create role</Button>
             </form>
         </Card>

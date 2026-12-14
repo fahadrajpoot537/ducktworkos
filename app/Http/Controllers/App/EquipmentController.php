@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
+use App\Enums\ServiceEventType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\App\EquipmentCorrectRequest;
 use App\Http\Requests\App\EquipmentRequest;
 use App\Models\Company;
 use App\Models\CustomerContact;
 use App\Models\Equipment;
 use App\Models\EquipmentFile;
+use App\Models\EquipmentServiceEvent;
 use App\Models\EquipmentType;
 use App\Models\Location;
 use App\Models\RefrigerantType;
@@ -22,6 +25,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -188,6 +192,7 @@ final class EquipmentController extends Controller
                         'primary' => $contact->getAttribute('primary_for_customer_id') !== null,
                     ])->values();
             }),
+            'can_correct' => $request->user()?->can('correct', $equipment) === true,
         ]);
     }
 
@@ -197,6 +202,31 @@ final class EquipmentController extends Controller
         $this->applyCatalog($equipment, $request);
         $equipment->save();
         $audit->log('equipment.updated', 'Updated equipment.', $equipment);
+
+        return back()->with('success', 'Saved.');
+    }
+
+    public function correct(EquipmentCorrectRequest $request, Equipment $equipment, AuditLogger $audit): RedirectResponse
+    {
+        $data = $request->safe()->only(['manufacturer', 'model', 'serial_number', 'tonnage', 'notes']);
+        $actorId = $request->user()?->getKey();
+
+        DB::transaction(function () use ($equipment, $data, $audit, $actorId): void {
+            $equipment->fill($data);
+            $equipment->save();
+            $event = new EquipmentServiceEvent([
+                'event_type' => ServiceEventType::Note->value,
+                'occurred_at' => now(),
+                'summary' => 'Nameplate updated.',
+                'is_failure' => false,
+            ]);
+            $event->equipment_id = $equipment->id;
+            $event->setAttribute('recorded_by', is_numeric($actorId) ? (int) $actorId : null);
+            $event->save();
+            $audit->log('equipment.nameplate_updated', 'Updated nameplate data.', $equipment, [
+                'fields' => array_keys($data),
+            ]);
+        });
 
         return back()->with('success', 'Saved.');
     }

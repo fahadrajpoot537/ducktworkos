@@ -15,7 +15,7 @@ return new class extends Migration
         $this->ensureUnique('technicians', 'technicians_company_id_uniq', ['company_id', 'id']);
         $this->ensureUnique('users', 'users_company_id_uniq', ['company_id', 'id']);
 
-        Schema::create('work_order_types', function (Blueprint $table): void {
+        $this->make('work_order_types', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -30,7 +30,7 @@ return new class extends Migration
             $table->index(['company_id', 'is_active']);
         });
 
-        Schema::create('work_order_priorities', function (Blueprint $table): void {
+        $this->make('work_order_priorities', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -45,7 +45,7 @@ return new class extends Migration
             $table->index(['company_id', 'rank']);
         });
 
-        Schema::create('labor_rates', function (Blueprint $table): void {
+        $this->make('labor_rates', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -59,7 +59,7 @@ return new class extends Migration
             $table->index(['company_id', 'is_default']);
         });
 
-        Schema::create('recommended_actions', function (Blueprint $table): void {
+        $this->make('recommended_actions', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -72,7 +72,7 @@ return new class extends Migration
             $table->unique(['company_id', 'id']);
         });
 
-        Schema::create('checklist_templates', function (Blueprint $table): void {
+        $this->make('checklist_templates', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -89,14 +89,14 @@ return new class extends Migration
             $table->index(['company_id', 'equipment_type_id']);
         });
 
-        Schema::table('checklist_templates', function (Blueprint $table): void {
+        $this->addForeign('checklist_templates', 'checklist_templates_type_fk', function (Blueprint $table): void {
             $table->foreign(['company_id', 'work_order_type_id'], 'checklist_templates_type_fk')
                 ->references(['company_id', 'id'])->on('work_order_types')->restrictOnDelete();
             $table->foreign(['company_id', 'equipment_type_id'], 'checklist_templates_equipment_fk')
                 ->references(['company_id', 'id'])->on('equipment_types')->restrictOnDelete();
         });
 
-        Schema::create('checklist_template_items', function (Blueprint $table): void {
+        $this->make('checklist_template_items', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -107,12 +107,12 @@ return new class extends Migration
             $table->unsignedSmallInteger('sort')->default(0);
             $table->timestamps();
             $table->unique(['company_id', 'id']);
-            $table->index(['company_id', 'checklist_template_id', 'sort']);
+            $table->index(['company_id', 'checklist_template_id', 'sort'], 'checklist_items_sort_idx');
             $table->foreign(['company_id', 'checklist_template_id'], 'checklist_items_template_fk')
                 ->references(['company_id', 'id'])->on('checklist_templates')->restrictOnDelete();
         });
 
-        Schema::create('work_orders', function (Blueprint $table): void {
+        $this->make('work_orders', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -156,10 +156,10 @@ return new class extends Migration
             $table->foreign(['company_id', 'work_order_priority_id'], 'work_orders_priority_fk')
                 ->references(['company_id', 'id'])->on('work_order_priorities')->restrictOnDelete();
             $table->foreign(['company_id', 'created_by'], 'work_orders_created_by_fk')
-                ->references(['company_id', 'id'])->on('users')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('users')->restrictOnDelete();
         });
 
-        Schema::create('work_order_equipment', function (Blueprint $table): void {
+        $this->make('work_order_equipment', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
             $table->foreignId('work_order_id');
@@ -173,7 +173,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('equipment')->restrictOnDelete();
         });
 
-        Schema::create('work_order_technicians', function (Blueprint $table): void {
+        $this->make('work_order_technicians', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
             $table->foreignId('work_order_id');
@@ -188,7 +188,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('technicians')->restrictOnDelete();
         });
 
-        Schema::create('work_order_status_events', function (Blueprint $table): void {
+        $this->make('work_order_status_events', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -202,11 +202,11 @@ return new class extends Migration
             $table->foreign(['company_id', 'work_order_id'], 'work_order_status_events_order_fk')
                 ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
             $table->foreign(['company_id', 'actor_id'], 'work_order_status_events_actor_fk')
-                ->references(['company_id', 'id'])->on('users')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('users')->restrictOnDelete();
         });
         $this->appendOnly('work_order_status_events');
 
-        Schema::create('work_order_notes', function (Blueprint $table): void {
+        $this->make('work_order_notes', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -221,11 +221,11 @@ return new class extends Migration
             $table->foreign(['company_id', 'work_order_id'], 'work_order_notes_order_fk')
                 ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
             $table->foreign(['company_id', 'user_id'], 'work_order_notes_user_fk')
-                ->references(['company_id', 'id'])->on('users')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('users')->restrictOnDelete();
         });
         $this->appendOnly('work_order_notes');
 
-        Schema::create('work_order_labor_entries', function (Blueprint $table): void {
+        $this->make('work_order_labor_entries', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -249,7 +249,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('technicians')->restrictOnDelete();
         });
 
-        Schema::create('work_order_material_entries', function (Blueprint $table): void {
+        $this->make('work_order_material_entries', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -272,7 +272,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
         });
 
-        Schema::create('work_order_checklists', function (Blueprint $table): void {
+        $this->make('work_order_checklists', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -286,7 +286,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
         });
 
-        Schema::create('work_order_checklist_items', function (Blueprint $table): void {
+        $this->make('work_order_checklist_items', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -310,10 +310,10 @@ return new class extends Migration
             $table->foreign(['company_id', 'work_order_checklist_id'], 'work_order_checklist_items_list_fk')
                 ->references(['company_id', 'id'])->on('work_order_checklists')->restrictOnDelete();
             $table->foreign(['company_id', 'completed_by'], 'work_order_checklist_items_user_fk')
-                ->references(['company_id', 'id'])->on('users')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('users')->restrictOnDelete();
         });
 
-        Schema::create('work_order_files', function (Blueprint $table): void {
+        $this->make('work_order_files', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -336,12 +336,12 @@ return new class extends Migration
             $table->foreign(['company_id', 'work_order_id'], 'work_order_files_order_fk')
                 ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
             $table->foreign(['company_id', 'checklist_item_id'], 'work_order_files_item_fk')
-                ->references(['company_id', 'id'])->on('work_order_checklist_items')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('work_order_checklist_items')->restrictOnDelete();
             $table->foreign(['company_id', 'uploaded_by'], 'work_order_files_user_fk')
-                ->references(['company_id', 'id'])->on('users')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('users')->restrictOnDelete();
         });
 
-        Schema::create('quotes', function (Blueprint $table): void {
+        $this->make('quotes', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -370,10 +370,10 @@ return new class extends Migration
             $table->foreign(['company_id', 'customer_id'], 'quotes_customer_fk')
                 ->references(['company_id', 'id'])->on('customers')->restrictOnDelete();
             $table->foreign(['company_id', 'work_order_id'], 'quotes_order_fk')
-                ->references(['company_id', 'id'])->on('work_orders')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
         });
 
-        Schema::create('quote_items', function (Blueprint $table): void {
+        $this->make('quote_items', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -389,7 +389,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('quotes')->restrictOnDelete();
         });
 
-        Schema::create('service_invoices', function (Blueprint $table): void {
+        $this->make('service_invoices', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -423,10 +423,10 @@ return new class extends Migration
             $table->foreign(['company_id', 'customer_id'], 'service_invoices_customer_fk')
                 ->references(['company_id', 'id'])->on('customers')->restrictOnDelete();
             $table->foreign(['company_id', 'work_order_id'], 'service_invoices_order_fk')
-                ->references(['company_id', 'id'])->on('work_orders')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
         });
 
-        Schema::create('service_invoice_items', function (Blueprint $table): void {
+        $this->make('service_invoice_items', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -443,7 +443,7 @@ return new class extends Migration
                 ->references(['company_id', 'id'])->on('service_invoices')->restrictOnDelete();
         });
 
-        Schema::create('service_payments', function (Blueprint $table): void {
+        $this->make('service_payments', function (Blueprint $table): void {
             $table->id();
             $table->char('ulid', 26)->unique();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
@@ -458,10 +458,10 @@ return new class extends Migration
             $table->foreign(['company_id', 'service_invoice_id'], 'service_payments_invoice_fk')
                 ->references(['company_id', 'id'])->on('service_invoices')->restrictOnDelete();
             $table->foreign(['company_id', 'recorded_by'], 'service_payments_user_fk')
-                ->references(['company_id', 'id'])->on('users')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('users')->restrictOnDelete();
         });
 
-        Schema::create('notification_logs', function (Blueprint $table): void {
+        $this->make('notification_logs', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('company_id')->constrained('companies')->restrictOnDelete();
             $table->string('dedupe_key', 190);
@@ -518,6 +518,29 @@ return new class extends Migration
         ] as $table) {
             Schema::dropIfExists($table);
         }
+    }
+
+    /**
+     * @param  list<string>  $columns
+     */
+    private function make(string $table, Closure $definition): void
+    {
+        if (Schema::hasTable($table)) {
+            return;
+        }
+
+        Schema::create($table, $definition);
+    }
+
+    private function addForeign(string $table, string $name, Closure $definition): void
+    {
+        foreach (Schema::getForeignKeys($table) as $foreign) {
+            if (($foreign['name'] ?? '') === $name) {
+                return;
+            }
+        }
+
+        Schema::table($table, $definition);
     }
 
     /**

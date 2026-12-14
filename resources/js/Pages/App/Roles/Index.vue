@@ -13,6 +13,8 @@ import { Head, useForm } from '@inertiajs/vue3';
 defineProps<{
     roles: Array<{ name: string; locked: boolean; permissions: string[] }>;
     catalog: Record<string, string[]>;
+    labels?: Record<string, string>;
+    group_titles?: Record<string, string>;
 }>();
 
 const created = useForm({ name: '', permissions: [] as string[] });
@@ -34,7 +36,7 @@ function save(name: string, permissions: string[]): void {
                 <Button variant="accent" class="rounded-lg" type="submit">Submit</Button>
             </div>
             <div class="p-3 sm:p-4">
-                <PermissionMatrix v-model="role.permissions" :groups="catalog" :locked="role.name === 'admin'" />
+                <PermissionMatrix v-model="role.permissions" :groups="catalog" :labels="labels" :group-titles="group_titles" :locked="role.name === 'admin'" />
             </div>
         </form>
     </div>
@@ -45,7 +47,7 @@ function save(name: string, permissions: string[]): void {
         </div>
         <div class="space-y-4 bg-white p-3 sm:p-4">
             <Input id="role-name" v-model="created.name" label="Name" placeholder="Role name" :error="created.errors.name" />
-            <PermissionMatrix v-model="created.permissions" :groups="catalog" />
+            <PermissionMatrix v-model="created.permissions" :groups="catalog" :labels="labels" :group-titles="group_titles" />
         </div>
     </form>
 </template>

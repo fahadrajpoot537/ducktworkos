@@ -35,9 +35,9 @@ return new class extends Migration
             $table->unique(['company_id', 'id']);
             $table->index(['company_id', 'equipment_type_id']);
             $table->foreign(['company_id', 'equipment_type_id'], 'agreement_templates_type_fk')
-                ->references(['company_id', 'id'])->on('equipment_types')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('equipment_types')->restrictOnDelete();
             $table->foreign(['company_id', 'checklist_template_id'], 'agreement_templates_checklist_fk')
-                ->references(['company_id', 'id'])->on('checklist_templates')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('checklist_templates')->restrictOnDelete();
         });
 
         Schema::create('service_agreements', function (Blueprint $table): void {
@@ -70,12 +70,12 @@ return new class extends Migration
             $table->foreign(['company_id', 'customer_id'], 'service_agreements_customer_fk')
                 ->references(['company_id', 'id'])->on('customers')->restrictOnDelete();
             $table->foreign(['company_id', 'template_id'], 'service_agreements_template_fk')
-                ->references(['company_id', 'id'])->on('agreement_templates')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('agreement_templates')->restrictOnDelete();
         });
 
         Schema::table('service_agreements', function (Blueprint $table): void {
             $table->foreign(['company_id', 'renewed_from_agreement_id'], 'service_agreements_renewed_fk')
-                ->references(['company_id', 'id'])->on('service_agreements')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('service_agreements')->restrictOnDelete();
         });
 
         Schema::create('service_agreement_equipment', function (Blueprint $table): void {
@@ -113,7 +113,7 @@ return new class extends Migration
             $table->foreign(['company_id', 'equipment_id'], 'agreement_visits_unit_fk')
                 ->references(['company_id', 'id'])->on('equipment')->restrictOnDelete();
             $table->foreign(['company_id', 'work_order_id'], 'agreement_visits_order_fk')
-                ->references(['company_id', 'id'])->on('work_orders')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
         });
 
         Schema::create('projects', function (Blueprint $table): void {
@@ -144,11 +144,11 @@ return new class extends Migration
             $table->foreign(['company_id', 'customer_id'], 'projects_customer_fk')
                 ->references(['company_id', 'id'])->on('customers')->restrictOnDelete();
             $table->foreign(['company_id', 'location_id'], 'projects_location_fk')
-                ->references(['company_id', 'id'])->on('locations')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('locations')->restrictOnDelete();
             $table->foreign(['company_id', 'source_work_order_id'], 'projects_order_fk')
-                ->references(['company_id', 'id'])->on('work_orders')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('work_orders')->restrictOnDelete();
             $table->foreign(['company_id', 'source_equipment_id'], 'projects_equipment_fk')
-                ->references(['company_id', 'id'])->on('equipment')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('equipment')->restrictOnDelete();
         });
 
         Schema::create('project_estimates', function (Blueprint $table): void {
@@ -228,7 +228,7 @@ return new class extends Migration
             $table->foreign(['company_id', 'project_id'], 'project_milestones_project_fk')
                 ->references(['company_id', 'id'])->on('projects')->restrictOnDelete();
             $table->foreign(['company_id', 'project_phase_id'], 'project_milestones_phase_fk')
-                ->references(['company_id', 'id'])->on('project_phases')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('project_phases')->restrictOnDelete();
         });
 
         Schema::create('project_cost_entries', function (Blueprint $table): void {
@@ -254,9 +254,9 @@ return new class extends Migration
             $table->foreign(['company_id', 'project_id'], 'project_costs_project_fk')
                 ->references(['company_id', 'id'])->on('projects')->restrictOnDelete();
             $table->foreign(['company_id', 'project_phase_id'], 'project_costs_phase_fk')
-                ->references(['company_id', 'id'])->on('project_phases')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('project_phases')->restrictOnDelete();
             $table->foreign(['company_id', 'technician_id'], 'project_costs_tech_fk')
-                ->references(['company_id', 'id'])->on('technicians')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('technicians')->restrictOnDelete();
         });
 
         Schema::create('change_orders', function (Blueprint $table): void {
@@ -292,7 +292,7 @@ return new class extends Migration
             $table->foreign(['company_id', 'project_id'], 'project_adjustments_project_fk')
                 ->references(['company_id', 'id'])->on('projects')->restrictOnDelete();
             $table->foreign(['company_id', 'change_order_id'], 'project_adjustments_change_fk')
-                ->references(['company_id', 'id'])->on('change_orders')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('change_orders')->restrictOnDelete();
         });
 
         Schema::create('project_deposits', function (Blueprint $table): void {
@@ -311,17 +311,17 @@ return new class extends Migration
             $table->foreign(['company_id', 'project_id'], 'project_deposits_project_fk')
                 ->references(['company_id', 'id'])->on('projects')->restrictOnDelete();
             $table->foreign(['company_id', 'service_invoice_id'], 'project_deposits_invoice_fk')
-                ->references(['company_id', 'id'])->on('service_invoices')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('service_invoices')->restrictOnDelete();
         });
 
         Schema::table('service_invoices', function (Blueprint $table): void {
             $table->foreign(['company_id', 'project_id'], 'service_invoices_project_fk')
-                ->references(['company_id', 'id'])->on('projects')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('projects')->restrictOnDelete();
         });
 
         Schema::table('service_invoice_items', function (Blueprint $table): void {
             $table->foreign(['company_id', 'milestone_id'], 'service_invoice_items_milestone_fk')
-                ->references(['company_id', 'id'])->on('project_milestones')->nullOnDelete();
+                ->references(['company_id', 'id'])->on('project_milestones')->restrictOnDelete();
         });
 
         $catalog = app(FieldCatalog::class);

@@ -16,7 +16,7 @@ use App\Models\User;
 use App\Models\WorkOrderPriority;
 use App\Models\WorkOrderType;
 use App\Services\Numbering\SequenceNumberer;
-use App\Services\SettingsService;
+use App\Services\SettingsResolver;
 use App\Support\Audit\AuditLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +28,7 @@ final class AgreementWorkflow
         private readonly SequenceNumberer $numbers,
         private readonly AgreementScheduleGenerator $schedule,
         private readonly WorkOrderFactory $orders,
-        private readonly SettingsService $settings,
+        private readonly SettingsResolver $settings,
         private readonly AuditLogger $audit,
     ) {}
 
@@ -184,8 +184,8 @@ final class AgreementWorkflow
             return 0;
         }
 
-        $lead = $this->intSetting($company, 'agreements.lead_days', 'days', 14);
-        $grace = $this->intSetting($company, 'agreements.missed_grace_days', 'days', 2);
+        $lead = $this->settings->integer($company, 'agreements.lead_days');
+        $grace = $this->settings->integer($company, 'agreements.missed_grace_days');
         $today = CarbonImmutable::now($company->timezone)->startOfDay();
         $horizon = $today->addDays($lead);
         $type = WorkOrderType::query()->where('slug', 'maintenance')->where('is_active', true)->first()
@@ -254,7 +254,7 @@ final class AgreementWorkflow
     {
         $company = Company::query()->findOrFail($agreement->company_id);
         $template = AgreementTemplate::query()->find($agreement->getAttribute('template_id'));
-        $windowDays = $this->intSetting($company, 'agreements.visit_window_days', 'days', 7);
+        $windowDays = $this->settings->integer($company, 'agreements.visit_window_days');
         $written = 0;
         $fallbackCadence = $template instanceof AgreementTemplate ? $template->cadence : 'annual';
         $fallbackInterval = $template instanceof AgreementTemplate ? $template->interval_months : 12;
@@ -353,14 +353,4 @@ final class AgreementWorkflow
         $agreement->save();
     }
 
-    private function intSetting(Company $company, string $key, string $field, int $default): int
-    {
-        $stored = $this->settings->get($company, $key, [$field => $default]);
-
-        if (is_array($stored) && is_numeric($stored[$field] ?? null)) {
-            return (int) $stored[$field];
-        }
-
-        return $default;
-    }
 }

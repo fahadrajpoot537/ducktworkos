@@ -22,7 +22,7 @@ use App\Models\WorkOrderFile;
 use App\Models\WorkOrderStatusEvent;
 use App\Models\WorkOrderType;
 use App\Services\Equipment\ReplacementFlagRefresher;
-use App\Services\SettingsService;
+use App\Services\SettingsResolver;
 use App\Services\Team\TechnicianAvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +32,7 @@ final class WorkOrderStateMachine
 {
     public function __construct(
         private readonly TechnicianAvailabilityService $availability,
-        private readonly SettingsService $settings,
+        private readonly SettingsResolver $settings,
         private readonly ReplacementFlagRefresher $flags,
     ) {}
 
@@ -385,8 +385,7 @@ final class WorkOrderStateMachine
         $policy = 'warn';
 
         if ($company instanceof Company) {
-            $stored = $this->settings->get($company, 'work_orders.availability_policy', ['mode' => 'warn']);
-            $policy = is_array($stored) && is_string($stored['mode'] ?? null) ? $stored['mode'] : 'warn';
+            $policy = $this->settings->text($company, 'work_orders.availability_policy');
         }
 
         if ($policy === 'block') {

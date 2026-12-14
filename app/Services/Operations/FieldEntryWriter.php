@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Operations;
 
+use App\Models\Company;
 use App\Models\LaborRate;
-use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderChecklistItem;
 use App\Models\WorkOrderLaborEntry;
 use App\Models\WorkOrderMaterialEntry;
 use App\Models\WorkOrderNote;
+use App\Services\SettingsResolver;
 use App\Support\Billing\Cents;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,8 @@ final class FieldEntryWriter
             return $existing;
         }
 
-        $allowed = array_filter(array_map('trim', explode(',', (string) PlatformSetting::get('work_orders.note_visibility', 'internal,customer'))));
+        $company = Company::query()->find($order->company_id);
+        $allowed = array_filter(array_map('trim', explode(',', app(SettingsResolver::class)->text($company instanceof Company ? $company : null, 'work_orders.note_visibility'))));
 
         if (! in_array($visibility, $allowed, true)) {
             throw ValidationException::withMessages(['visibility' => 'Choose who can see this note.']);
@@ -131,7 +133,8 @@ final class FieldEntryWriter
             $this->orders->assertEntriesOpen($order);
         }
 
-        $markup = 0;
+        $company = Company::query()->find($order->company_id);
+        $markup = app(SettingsResolver::class)->integer($company instanceof Company ? $company : null, 'projects.default_markup_bps');
         $price = $unitPriceCents ?? $unitCostCents;
 
         if ($unitPriceCents === null && $unitCostCents > 0) {

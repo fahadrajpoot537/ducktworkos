@@ -13,7 +13,6 @@ use App\Models\Customer;
 use App\Models\Equipment;
 use App\Models\EquipmentServiceEvent;
 use App\Models\Location;
-use App\Models\PlatformSetting;
 use App\Models\Project;
 use App\Models\ProjectBudgetAdjustment;
 use App\Models\ProjectCostEntry;
@@ -23,6 +22,7 @@ use App\Models\ServiceInvoice;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Services\Numbering\SequenceNumberer;
+use App\Services\SettingsResolver;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\Cents;
 use Illuminate\Database\QueryException;
@@ -34,6 +34,7 @@ final class ProjectWorkflow
     public function __construct(
         private readonly SequenceNumberer $numbers,
         private readonly AuditLogger $audit,
+        private readonly SettingsResolver $settings,
     ) {}
 
     public function convertFromWorkOrder(WorkOrder $order, User $actor, string $title): Project
@@ -294,7 +295,8 @@ final class ProjectWorkflow
             ->sum('total_cents');
         $basis = $billed > 0 ? $billed : $value;
         $cost = (int) ProjectCostEntry::query()->where('project_id', $project->id)->sum('total_cents');
-        $percent = (int) PlatformSetting::get('projects.over_budget_threshold_percent', '10');
+        $company = Company::query()->find($project->company_id);
+        $percent = $this->settings->integer($company instanceof Company ? $company : null, 'projects.over_budget_threshold_percent');
         $limit = intdiv($value * (100 + max(0, $percent)), 100);
 
         return [

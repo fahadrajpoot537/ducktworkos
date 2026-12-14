@@ -19,7 +19,7 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderLaborEntry;
 use App\Models\WorkOrderMaterialEntry;
 use App\Services\Numbering\SequenceNumberer;
-use App\Services\SettingsService;
+use App\Services\SettingsResolver;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\Cents;
 use Dompdf\Dompdf;
@@ -31,7 +31,7 @@ final class CommercialDocuments
 {
     public function __construct(
         private readonly SequenceNumberer $numbers,
-        private readonly SettingsService $settings,
+        private readonly SettingsResolver $settings,
         private readonly ProjectWorkflow $projects,
         private readonly AuditLogger $audit,
     ) {}
@@ -208,7 +208,7 @@ final class CommercialDocuments
                 'reference' => $reference,
             ]);
             $payment->setAttribute('service_invoice_id', $locked->id);
-            $payment->setAttribute('recorded_by', $actor->company_id === $locked->company_id ? $actor->id : null);
+            $payment->setAttribute('recorded_by', (int) $actor->company_id === (int) $locked->getAttribute('company_id') ? $actor->id : null);
             $payment->save();
             $locked->setAttribute('amount_paid_cents', $locked->amount_paid_cents + $amountCents);
             $locked->setAttribute('status', $this->paidStatus($locked));
@@ -249,7 +249,12 @@ final class CommercialDocuments
             return $invoice->pdf_path;
         }
 
-        $company = Company::query()->findOrFail($invoice->company_id);
+        $companyId = $invoice->getAttribute('company_id');
+        $company = is_numeric($companyId) ? Company::query()->find((int) $companyId) : null;
+
+        if (! $company instanceof Company) {
+            throw ValidationException::withMessages(['invoice' => 'This invoice cannot be printed.']);
+        }
         $html = view('pdf.service-invoice', [
             'invoice' => $invoice,
             'items' => ServiceInvoiceItem::query()->where('service_invoice_id', $invoice->id)->orderBy('sort')->get(),
@@ -323,8 +328,7 @@ final class CommercialDocuments
      */
     private function price(Company $company, array $lines): array
     {
-        $stored = $this->settings->get($company, 'work_orders.tax_rate_bps', ['bps' => 0]);
-        $bps = is_array($stored) && is_numeric($stored['bps'] ?? null) ? (int) $stored['bps'] : 0;
+        $bps = $this->settings->integer($company, 'work_orders.tax_rate_bps');
         $priced = [];
         $subtotal = 0;
 

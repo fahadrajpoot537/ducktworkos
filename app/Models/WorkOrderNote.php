@@ -9,12 +9,14 @@ use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RejectsMutation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * @property string $ulid
  * @property string $body
  * @property string $visibility
  * @property string|null $client_uuid
+ * @property Carbon|null $created_at
  */
 class WorkOrderNote extends Model
 {

@@ -209,7 +209,7 @@ final class WorkOrderController extends Controller
                 'notes' => $workOrder->notes->map(fn (WorkOrderNote $note): array => [
                     'body' => $note->body,
                     'visibility' => $note->visibility,
-                    'at' => $note->created_at->toIso8601String(),
+                    'at' => $note->created_at instanceof \Illuminate\Support\Carbon ? $note->created_at->toIso8601String() : '',
                 ])->values(),
             ],
             'technicians' => Technician::query()->where('status', 'active')->orderBy('first_name')->get(['ulid', 'first_name', 'last_name'])->map(fn (Technician $technician): array => [

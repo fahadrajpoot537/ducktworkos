@@ -6,8 +6,7 @@ namespace App\Services\Equipment;
 
 use App\Enums\WarrantyState;
 use App\Models\Company;
-use App\Models\CompanySetting;
-use App\Models\PlatformSetting;
+use App\Services\SettingsResolver;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -40,18 +39,7 @@ final class WarrantyStatus
 
     public function soonDays(Company $company): int
     {
-        $companyId = $company->getAttributes()['id'] ?? null;
-        $override = is_numeric($companyId)
-            ? CompanySetting::query()->withoutGlobalScopes()->where('company_id', (int) $companyId)->where('key', 'equipment.warranty_expiring_days')->first()
-            : null;
-        $raw = $override instanceof CompanySetting ? $override->getAttribute('value') : null;
-        $days = is_string($raw) ? json_decode($raw, true) : $raw;
-
-        if (is_array($days) && array_key_exists('days', $days) && is_numeric($days['days'])) {
-            return (int) $days['days'];
-        }
-
-        return (int) PlatformSetting::get('equipment.warranty_expiring_days', '60');
+        return app(SettingsResolver::class)->integer($company, 'equipment.warranty_expiring_days');
     }
 
     public function laterExpression(): string

@@ -8,7 +8,7 @@ use App\Mail\FieldNotice;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\ServiceAgreement;
-use App\Services\SettingsService;
+use App\Services\SettingsResolver;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -21,23 +21,20 @@ final class SendAgreementReminders extends Command
 
     protected $description = 'Email renewal reminders once for each configured offset.';
 
-    public function handle(SettingsService $settings, TenantContext $context): int
+    public function handle(SettingsResolver $settings, TenantContext $context): int
     {
         $previous = $context->id();
 
         Company::query()->orderBy('id')->chunkById(50, function ($companies) use ($settings, $context): void {
             foreach ($companies as $company) {
                 $context->set($company->id);
-                $enabled = $settings->get($company, 'agreements.reminders_enabled', ['enabled' => true]);
 
-                if (is_array($enabled) && ($enabled['enabled'] ?? true) !== true) {
+                if (! $settings->boolean($company, 'agreements.reminders_enabled')) {
                     continue;
                 }
 
-                $offsets = $settings->get($company, 'agreements.reminder_offsets', ['days' => [90, 60, 30]]);
-                $days = is_array($offsets) && is_array($offsets['days'] ?? null) ? $offsets['days'] : [90, 60, 30];
-                $intro = $settings->get($company, 'agreements.reminder_intro', ['text' => 'Your service agreement is coming up for renewal.']);
-                $text = is_array($intro) && is_string($intro['text'] ?? null) ? $intro['text'] : 'Your service agreement is coming up for renewal.';
+                $days = $settings->integerList($company, 'agreements.reminder_offsets');
+                $text = $settings->text($company, 'agreements.reminder_intro');
                 $today = CarbonImmutable::now($company->timezone)->startOfDay();
 
                 ServiceAgreement::query()
@@ -58,7 +55,7 @@ final class SendAgreementReminders extends Command
                             $remaining = (int) $today->diffInDays(CarbonImmutable::parse($agreement->renewal_date->toDateString(), $company->timezone), false);
 
                             foreach ($days as $offset) {
-                                if (! is_numeric($offset) || $remaining !== (int) $offset) {
+                                if ($remaining !== $offset) {
                                     continue;
                                 }
 

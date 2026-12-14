@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CompanyController as AdminCompanyController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\LoginController as AdminLoginController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\PlatformUserController;
 use App\Http\Controllers\Admin\RoleController as AdminRoleController;
 use App\Http\Controllers\Admin\SubscriptionAdminController;
@@ -117,6 +118,8 @@ Route::middleware(['auth', 'super', 'active', 'super.twofactor'])->prefix('admin
     Route::delete('/companies/{company}', [AdminCompanyController::class, 'destroy'])->name('admin.companies.destroy');
     Route::post('/companies/{company}/restore', [AdminCompanyController::class, 'restore'])->name('admin.companies.restore');
     Route::post('/companies/{company}/impersonate', [AdminCompanyController::class, 'impersonate'])->name('admin.companies.impersonate');
+    Route::get('/settings', [PlatformSettingsController::class, 'index'])->name('admin.settings.index');
+    Route::put('/settings', [PlatformSettingsController::class, 'update'])->name('admin.settings.update');
     Route::get('/roles', [AdminRoleController::class, 'index'])->name('admin.roles.index');
     Route::post('/companies/{company}/roles', [AdminRoleController::class, 'store'])->name('admin.roles.store');
     Route::put('/companies/{company}/roles/{roleName}', [AdminRoleController::class, 'update'])->name('admin.roles.update')->where('roleName', '[a-z0-9\-]+');
@@ -178,6 +181,7 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->pre
     Route::post('/scan', [ScanController::class, 'store'])->middleware('throttle:scan')->name('app.scan.store');
     Route::get('/equipment/{equipment}', [EquipmentController::class, 'show'])->name('app.equipment.show');
     Route::put('/equipment/{equipment}', [EquipmentController::class, 'update'])->name('app.equipment.update');
+    Route::put('/equipment/{equipment}/nameplate', [EquipmentController::class, 'correct'])->name('app.equipment.nameplate');
     Route::post('/equipment/{equipment}/events', [EquipmentEventController::class, 'store'])->middleware('throttle:service-events')->name('app.equipment.events.store');
     Route::get('/equipment/{equipment}/qr', [EquipmentQrController::class, 'show'])->name('app.equipment.qr');
     Route::post('/equipment/{equipment}/qr', [EquipmentQrController::class, 'regenerate'])->middleware('throttle:qr')->name('app.equipment.qr.regenerate');
@@ -204,6 +208,7 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->pre
     Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->name('app.profile.update');
     Route::get('/settings/workspace', [SettingsController::class, 'workspace'])->name('app.settings.edit');
     Route::put('/settings/workspace', [SettingsController::class, 'updateWorkspace'])->name('app.settings.update');
+    Route::put('/settings/overrides', [SettingsController::class, 'updateOverrides'])->name('app.settings.overrides');
     Route::get('/technicians', [TechnicianController::class, 'index'])->name('app.technicians.index');
     Route::post('/technicians', [TechnicianController::class, 'store'])->middleware('throttle:seats')->name('app.technicians.store');
     Route::get('/technicians/{technician}', [TechnicianController::class, 'show'])->name('app.technicians.show');

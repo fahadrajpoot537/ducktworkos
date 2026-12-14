@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Models\Company;
 use App\Models\Equipment;
 use App\Models\User;
+use App\Services\SettingsResolver;
 use App\Policies\Concerns\ChecksCompanyPermission;
 
 final class EquipmentPolicy
@@ -30,6 +32,18 @@ final class EquipmentPolicy
     public function update(User $user, Equipment $equipment): bool
     {
         return $this->allows($user, 'equipment.update', $equipment);
+    }
+
+    public function correct(User $user, Equipment $equipment): bool
+    {
+        if (! $this->allows($user, 'equipment.view', $equipment)) {
+            return false;
+        }
+
+        $company = Company::query()->find($user->company_id);
+
+        return $company instanceof Company
+            && app(SettingsResolver::class)->boolean($company, 'technician.can_edit_equipment');
     }
 
     public function delete(User $user, Equipment $equipment): bool

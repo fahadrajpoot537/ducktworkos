@@ -1,7 +1,9 @@
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
     groups: Record<string, string[]>;
     modelValue: string[];
+    labels?: Record<string, string>;
+    groupTitles?: Record<string, string>;
     locked?: boolean;
 }>();
 
@@ -23,7 +25,7 @@ function toggle(current: string[], permission: string, locked: boolean): void {
 <template>
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <fieldset v-for="(permissions, resource) in groups" :key="resource" class="rounded-xl bg-white p-3 ring-1 ring-slate-100">
-            <legend class="text-sm font-semibold text-[#0b1b4a] capitalize">{{ resource }}</legend>
+            <legend class="text-sm font-semibold text-[#0b1b4a]">{{ props.groupTitles?.[String(resource)] ?? resource }}</legend>
             <div class="mt-2 space-y-1.5">
                 <label v-for="permission in permissions" :key="permission" class="flex items-center gap-2 text-xs text-slate-600">
                     <input
@@ -33,7 +35,7 @@ function toggle(current: string[], permission: string, locked: boolean): void {
                         class="size-3.5 rounded border-slate-300 text-[#FCCA14] focus:ring-[#FCCA14]"
                         @change="toggle(modelValue, permission, locked === true)"
                     >
-                    {{ permission.split('.').slice(1).join('.') || permission }}
+                    {{ props.labels?.[permission] ?? permission.split('.').slice(1).join('.') }}
                 </label>
             </div>
         </fieldset>

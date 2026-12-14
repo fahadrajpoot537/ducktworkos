@@ -40,6 +40,8 @@ final class RoleController extends Controller
         return Inertia::render('App/Roles/Index', [
             'roles' => $roles,
             'catalog' => PermissionRegistry::grouped(),
+            'labels' => collect(PermissionRegistry::all())->mapWithKeys(fn (string $permission): array => [$permission => PermissionRegistry::label($permission)])->all(),
+            'group_titles' => PermissionRegistry::groupTitles(),
         ]);
     }
 

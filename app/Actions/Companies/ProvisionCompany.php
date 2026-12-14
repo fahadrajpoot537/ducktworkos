@@ -12,6 +12,7 @@ use App\Models\CompanySetting;
 use App\Models\Skill;
 use App\Models\User;
 use App\Services\Operations\FieldCatalog;
+use App\Services\SettingsResolver;
 use App\Support\Authorization\PermissionCache;
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Tenancy\TenantContext;
@@ -103,7 +104,7 @@ final class ProvisionCompany
                 ]);
             }
 
-            $role->syncPermissions(PermissionRegistry::forRole($roleName));
+            $role->syncPermissions($this->permissionsFor($roleName));
             $this->rememberRoleRank($role, $roleName);
         }
     }
@@ -128,10 +129,20 @@ final class ProvisionCompany
                 continue;
             }
 
-            $role->givePermissionTo(PermissionRegistry::forRole($roleName));
+            $role->givePermissionTo($this->permissionsFor($roleName));
         }
 
         app(PermissionCache::class)->bump((int) $company->id);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function permissionsFor(RoleName $roleName): array
+    {
+        $defaults = app(SettingsResolver::class)->roleDefaults();
+
+        return $defaults[$roleName->value] ?? PermissionRegistry::forRole($roleName);
     }
 
     private function createPermissions(): void

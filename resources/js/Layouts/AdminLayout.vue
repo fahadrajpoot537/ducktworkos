@@ -20,6 +20,7 @@ const items = [
     { label: 'Companies', href: '/admin/companies', icon: 'company' },
     { label: 'Plans', href: '/admin/plans', icon: 'plans' },
     { label: 'Subscriptions', href: '/admin/subscriptions', icon: 'billing' },
+    { label: 'Settings', href: '/admin/settings', icon: 'settings' },
     { label: 'Roles', href: '/admin/roles', icon: 'roles' },
     { label: 'Platform users', href: '/admin/users', icon: 'users' },
     { label: 'Audit log', href: '/admin/audit', icon: 'activity' },

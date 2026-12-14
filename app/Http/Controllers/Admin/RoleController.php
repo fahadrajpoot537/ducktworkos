@@ -54,6 +54,8 @@ final class RoleController extends Controller
             'selected' => $selected,
             'roles' => $roles,
             'catalog' => PermissionRegistry::grouped(),
+            'labels' => collect(PermissionRegistry::all())->mapWithKeys(fn (string $permission): array => [$permission => PermissionRegistry::label($permission)])->all(),
+            'group_titles' => PermissionRegistry::groupTitles(),
             'filters' => ['search' => $search],
         ]);
     }
