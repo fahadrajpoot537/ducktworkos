@@ -33,6 +33,9 @@ const props = defineProps<{
         replacement_flag: string;
         reasons: string[];
         dismissed_until: string | null;
+        notes: string | null;
+        equipment_type_ulid: string | null;
+        refrigerant_type_ulid: string | null;
         location: { ulid: string | null; label: string | null };
         customer: { ulid: string | null; name: string | null };
         type: string | null;
@@ -40,6 +43,8 @@ const props = defineProps<{
     timeline?: { data: Array<{ ulid: string; event_type: string; occurred_at: string | null; summary: string; is_failure: boolean; corrected: boolean }>; next_cursor: string | null };
     files?: Array<{ ulid: string; kind: string; original_name: string; mime: string; size_bytes: number }>;
     contacts?: Array<{ ulid: string; name: string; email: string | null; phone: string | null; primary: boolean }>;
+    types?: Array<{ ulid: string; name: string }>;
+    refrigerants?: Array<{ ulid: string; name: string }>;
 }>();
 
 const page = usePage();
@@ -49,13 +54,19 @@ const can = computed(() => page.props.auth.can);
 const form = useForm({
     manufacturer: props.equipment.manufacturer,
     model: props.equipment.model ?? '',
+    unit_tag: props.equipment.unit_tag ?? '',
     serial_number: props.equipment.serial_number ?? '',
     tonnage: props.equipment.tonnage ?? '',
+    equipment_type_ulid: props.equipment.equipment_type_ulid ?? '',
+    refrigerant_type_ulid: props.equipment.refrigerant_type_ulid ?? '',
     refrigerant_type: props.equipment.refrigerant_type ?? '',
     install_date: props.equipment.install_date ?? '',
     warranty_expiry: props.equipment.warranty_expiry ?? '',
+    notes: props.equipment.notes ?? '',
     status: props.equipment.status,
 });
+const typeOptions = computed(() => [{ value: '', label: 'No type' }, ...(props.types ?? []).map((type) => ({ value: type.ulid, label: type.name }))]);
+const refrigerantOptions = computed(() => [{ value: '', label: 'No refrigerant' }, ...(props.refrigerants ?? []).map((type) => ({ value: type.ulid, label: type.name }))]);
 const move = useForm({ location_ulid: '', reason: '' });
 const reason = useForm({ reason: '' });
 const replacement = useForm({ reason: '', manufacturer: props.equipment.manufacturer, model: props.equipment.model ?? '', serial_number: '', unit_tag: props.equipment.unit_tag ?? '' });
@@ -79,6 +90,10 @@ function fileHref(ulid: string): string {
 }
 
 function save(): void {
+    if (!can.value.includes('equipment.update')) {
+        return;
+    }
+
     form.put(`/app/equipment/${props.equipment.ulid}`);
 }
 
@@ -109,15 +124,17 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
 
     <form v-if="tab === 'overview'" class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
         <FormErrors class="sm:col-span-2" :errors="form.errors" />
+        <Input id="unit_tag" v-model="form.unit_tag" label="Unit tag" :error="form.errors.unit_tag" />
         <Input id="manufacturer" v-model="form.manufacturer" label="Manufacturer" :error="form.errors.manufacturer" />
         <Input id="model" v-model="form.model" label="Model" :error="form.errors.model" />
         <Input id="serial_number" v-model="form.serial_number" label="Serial number" :error="form.errors.serial_number" />
         <Input id="tonnage" v-model="form.tonnage" label="Tonnage" :error="form.errors.tonnage" />
-        <Input id="refrigerant_type" v-model="form.refrigerant_type" label="Refrigerant" :error="form.errors.refrigerant_type" />
+        <Select id="equipment_type_ulid" v-model="form.equipment_type_ulid" label="Equipment type" :options="typeOptions" :error="form.errors.equipment_type_ulid" />
+        <Select id="refrigerant_type_ulid" v-model="form.refrigerant_type_ulid" label="Refrigerant" :options="refrigerantOptions" :error="form.errors.refrigerant_type_ulid" />
         <Select id="status" v-model="form.status" label="Status" :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'needs_service', label: 'Needs service' }, { value: 'decommissioned', label: 'Decommissioned' }, { value: 'replaced', label: 'Replaced' }, { value: 'retired', label: 'Retired' }]" />
         <Input id="install_date" v-model="form.install_date" label="Install date" type="date" :error="form.errors.install_date" />
         <Input id="warranty_expiry" v-model="form.warranty_expiry" label="Warranty expiry" type="date" :error="form.errors.warranty_expiry" />
-        <div class="sm:col-span-2"><Button type="submit" :disabled="form.processing">Save</Button></div>
+        <div v-if="can.includes('equipment.update')" class="sm:col-span-2"><Button type="submit" :disabled="form.processing">Save</Button></div>
     </form>
 
     <div v-if="tab === 'overview' && can.includes('equipment.move')" class="mt-8 grid gap-3 sm:grid-cols-2">
@@ -205,6 +222,7 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
                             <div class="mt-1 flex gap-3">
                                 <a :href="fileHref(file.ulid)" target="_blank" rel="noopener" class="text-sm font-semibold text-brand">Open</a>
                                 <a :href="`${fileHref(file.ulid)}?download=1`" class="text-sm font-semibold text-brand">Download</a>
+                                <button v-if="can.includes('equipment.files.delete')" type="button" class="text-sm font-semibold text-red-700" @click="router.delete(`/app/equipment/${equipment.ulid}/files/${file.ulid}`)">Delete</button>
                             </div>
                         </div>
                     </li>

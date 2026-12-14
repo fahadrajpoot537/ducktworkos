@@ -343,7 +343,7 @@ final class CompanyDashboard
         ];
         $counts = [];
         foreach (Equipment::query()->selectRaw('status, count(*) as total')->groupBy('status')->get() as $row) {
-            $status = $row->status instanceof EquipmentStatus ? $row->status->value : (string) $row->getAttribute('status');
+            $status = $row->status->value;
             $counts[$status] = (int) $row->getAttribute('total');
         }
         $items = [];
@@ -394,9 +394,15 @@ final class CompanyDashboard
                 }
             });
 
+        $series = [];
+
+        for ($month = 0; $month < 12; $month++) {
+            $series[] = $months[$month] ?? 0;
+        }
+
         return [
             'href' => '/app/equipment',
-            'months' => $months,
+            'months' => $series,
         ];
     }
 

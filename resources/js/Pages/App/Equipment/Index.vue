@@ -8,8 +8,9 @@ export default { layout: AppLayout };
 import Badge from '@/Components/ui/Badge.vue';
 import Breadcrumbs from '@/Components/ui/Breadcrumbs.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import Button from '@/Components/ui/Button.vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import type { Paginated } from '@/types';
 
 const props = defineProps<{
@@ -38,6 +39,8 @@ const props = defineProps<{
     };
 }>();
 
+const page = usePage();
+const can = computed(() => page.props.auth.can);
 const selected = ref<string[]>([]);
 const columns = [
     { key: 'unit_tag', label: 'Tag' },
@@ -64,7 +67,10 @@ function apply(name: string, value: string): void {
     <Breadcrumbs :items="[{ label: 'Equipment' }]" />
     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold text-ink">Equipment</h1>
-        <Link v-if="selected.length" :href="`/app/equipment/labels?ids=${selected.join(',')}`" class="text-sm font-semibold text-brand">Print labels</Link>
+        <div class="flex gap-3">
+            <Link v-if="selected.length" :href="`/app/equipment/labels?ids=${selected.join(',')}`" class="text-sm font-semibold text-brand">Print labels</Link>
+            <Link v-if="can.includes('equipment.create')" href="/app/equipment/create"><Button>Add equipment</Button></Link>
+        </div>
     </div>
     <div class="mt-4 flex flex-wrap gap-2">
         <select class="rounded-lg border border-line bg-surface px-3 py-2 text-sm" :value="filters.status" @change="apply('status', ($event.target as HTMLSelectElement).value)">

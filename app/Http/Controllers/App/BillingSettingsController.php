@@ -48,13 +48,13 @@ final class BillingSettingsController extends Controller
                 : 'Your account is suspended.',
             'support_email' => PlatformSetting::get('support.email'),
             'amount_due_cents' => (int) $overdue->sum('total_cents'),
-            'amount_due' => Money::ofCents((int) $overdue->sum('total_cents'))->format(strtoupper($subscription?->currency ?? $company->currency ?? 'USD')),
+            'amount_due' => Money::ofCents((int) $overdue->sum('total_cents'))->format($this->moneyCode($subscription, $company)),
             'overdue_invoices' => $overdue->map(fn (BillingInvoice $invoice): array => [
                 'ulid' => $invoice->ulid,
                 'number' => $invoice->number,
                 'status' => $invoice->status->value,
                 'total_cents' => $invoice->total_cents,
-                'total' => Money::ofCents($invoice->total_cents)->format(strtoupper($subscription?->currency ?? $company->currency ?? 'USD')),
+                'total' => Money::ofCents($invoice->total_cents)->format($this->moneyCode($subscription, $company)),
                 'due_at' => $invoice->due_at?->toDateString(),
                 'due_on' => CalendarDate::format($invoice->due_at),
             ])->all(),
@@ -92,7 +92,7 @@ final class BillingSettingsController extends Controller
                     'number' => $invoice->number,
                     'status' => $invoice->status->value,
                     'total_cents' => $invoice->total_cents,
-                    'total' => Money::ofCents($invoice->total_cents)->format(strtoupper($subscription?->currency ?? $company->currency ?? 'USD')),
+                    'total' => Money::ofCents($invoice->total_cents)->format($this->moneyCode($subscription, $company)),
                     'seats_billed' => $invoice->seats_billed,
                     'period_start' => $invoice->period_start->toDateString(),
                     'period_end' => $invoice->period_end->toDateString(),
@@ -118,6 +118,15 @@ final class BillingSettingsController extends Controller
         ]);
 
         return back()->with('success', 'Plan change requested. A platform admin will confirm it.');
+    }
+
+    private function moneyCode(?Subscription $subscription, Company $company): string
+    {
+        if ($subscription instanceof Subscription && $subscription->currency !== '') {
+            return strtoupper($subscription->currency);
+        }
+
+        return strtoupper($company->currency);
     }
 
     private function company(): Company

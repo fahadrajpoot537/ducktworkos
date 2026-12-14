@@ -7,7 +7,8 @@ export default { layout: AppLayout };
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import type { Paginated } from '@/types';
 
 defineProps<{
@@ -25,6 +26,7 @@ defineProps<{
     filters: { search: string; status: string };
 }>();
 
+const can = computed(() => usePage().props.auth.can);
 const columns = [
     { key: 'name', label: 'Name' },
     { key: 'type', label: 'Type' },
@@ -42,7 +44,7 @@ const columns = [
             <h1 class="text-2xl font-semibold text-[#0b1b4a]">Customers</h1>
             <span class="mt-1 block h-1 w-12 rounded-full bg-[#FCCA14]" />
         </div>
-        <Link href="/app/customers/create" prefetch><Button class="w-full rounded-xl sm:w-auto">New customer</Button></Link>
+        <Link v-if="can.includes('customers.create')" href="/app/customers/create" prefetch><Button class="w-full rounded-xl sm:w-auto">New customer</Button></Link>
     </div>
     <div class="mt-5">
         <DataTable

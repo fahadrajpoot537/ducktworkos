@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Policies;
+
+use App\Models\User;
+use App\Models\WorkOrder;
+use App\Policies\Concerns\ChecksCompanyPermission;
+
+final class WorkOrderPolicy
+{
+    use ChecksCompanyPermission;
+
+    public function viewAny(User $user): bool
+    {
+        return $this->allows($user, 'work-orders.view');
+    }
+
+    public function view(User $user, WorkOrder $order): bool
+    {
+        if ($this->allows($user, 'work-orders.view-all', $order)) {
+            return true;
+        }
+
+        return $this->allows($user, 'work-orders.view', $order) && $this->assigned($user, $order);
+    }
+
+    public function create(User $user): bool
+    {
+        return $this->allows($user, 'work-orders.create');
+    }
+
+    public function update(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.update', $order);
+    }
+
+    public function assign(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.assign', $order);
+    }
+
+    public function start(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.start', $order) && ($user->can('work-orders.view-all') || $this->assigned($user, $order));
+    }
+
+    public function complete(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.complete', $order) && ($user->can('work-orders.view-all') || $this->assigned($user, $order));
+    }
+
+    public function reopen(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.reopen', $order);
+    }
+
+    public function cancel(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.cancel', $order);
+    }
+
+    public function addNote(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-order-notes.add', $order) && $this->view($user, $order);
+    }
+
+    public function addEntry(User $user, WorkOrder $order): bool
+    {
+        if ($this->allows($user, 'work-order-entries.manage', $order)) {
+            return true;
+        }
+
+        return $this->allows($user, 'work-order-entries.add', $order) && $this->assigned($user, $order);
+    }
+
+    private function assigned(User $user, WorkOrder $order): bool
+    {
+        return $order->technicians()->where('technicians.user_id', $user->id)->exists();
+    }
+}

@@ -31,6 +31,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $flag_dismissed_until
  * @property list<array{code: string, age?: float, failures?: int}>|null $replacement_reasons
  * @property int $files_count
+ * @property int $location_id
+ * @property int $customer_id
+ * @property int|null $equipment_type_id
+ * @property string $replacement_flag
  */
 class Equipment extends Model
 {
@@ -44,10 +48,16 @@ class Equipment extends Model
         'manufacturer',
         'model',
         'serial_number',
+        'unit_tag',
         'tonnage',
         'refrigerant_type',
         'install_date',
         'warranty_expiry',
+        'warranty_parts_expires_on',
+        'warranty_labor_expires_on',
+        'warranty_provider',
+        'warranty_notes',
+        'notes',
         'status',
     ];
 
@@ -124,6 +134,14 @@ class Equipment extends Model
     public function equipmentType(): BelongsTo
     {
         return $this->belongsTo(EquipmentType::class);
+    }
+
+    /**
+     * @return BelongsTo<RefrigerantType, $this>
+     */
+    public function refrigerantType(): BelongsTo
+    {
+        return $this->belongsTo(RefrigerantType::class);
     }
 
     /**

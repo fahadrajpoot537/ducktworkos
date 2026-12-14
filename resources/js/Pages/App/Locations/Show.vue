@@ -10,9 +10,9 @@ import FormErrors from '@/Components/ui/FormErrors.vue';
 import Button from '@/Components/ui/Button.vue';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog.vue';
 import Input from '@/Components/ui/Input.vue';
-import Select from '@/Components/ui/Select.vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import Textarea from '@/Components/ui/Textarea.vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import type { Paginated } from '@/types';
 
 const props = defineProps<{
@@ -36,21 +36,19 @@ const props = defineProps<{
     }>;
 }>();
 
+const page = usePage();
+const can = computed(() => page.props.auth.can);
 const confirm = ref(false);
+const editing = ref(false);
 const form = useForm({
-    manufacturer: '',
-    model: '',
-    serial_number: '',
-    tonnage: '',
-    refrigerant_type: '',
-    install_date: '',
-    warranty_expiry: '',
-    status: 'active',
+    label: props.location.label,
+    address_line_1: props.location.address_line_1 ?? '',
+    city: props.location.city ?? '',
+    region: props.location.region ?? '',
+    postal_code: props.location.postal_code ?? '',
+    country: 'US',
+    access_notes: props.location.access_notes ?? '',
 });
-
-function addUnit(): void {
-    form.post(`/app/locations/${props.location.ulid}/equipment`);
-}
 </script>
 
 <template>
@@ -61,7 +59,10 @@ function addUnit(): void {
             <h1 class="text-2xl font-semibold text-ink">{{ location.label }}</h1>
             <p class="mt-1 text-sm text-muted">{{ location.address_line_1 }} {{ location.city }} {{ location.region }}</p>
         </div>
-        <Button variant="danger" @click="confirm = true">Archive</Button>
+        <div class="flex gap-2">
+            <Button v-if="can.includes('locations.update')" variant="ghost" @click="editing = !editing">Edit</Button>
+            <Button v-if="can.includes('locations.archive')" variant="danger" @click="confirm = true">Archive</Button>
+        </div>
     </div>
     <p v-if="location.access_notes" class="mt-4 text-sm text-ink">{{ location.access_notes }}</p>
     <h2 class="mt-8 text-lg font-semibold text-ink">Equipment</h2>
@@ -75,15 +76,21 @@ function addUnit(): void {
             <Link :href="`/app/equipment/${unit.ulid}`" prefetch class="text-sm font-semibold text-brand">Open</Link>
         </li>
     </ul>
-    <form class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="addUnit">
+    <form v-if="editing && can.includes('locations.update')" class="mt-6 grid gap-4 sm:grid-cols-2" @submit.prevent="form.put(`/app/locations/${location.ulid}`)">
         <FormErrors class="sm:col-span-2" :errors="form.errors" />
-        <Input id="manufacturer" v-model="form.manufacturer" label="Manufacturer" :error="form.errors.manufacturer" />
-        <Input id="model" v-model="form.model" label="Model" :error="form.errors.model" />
-        <Input id="serial_number" v-model="form.serial_number" label="Serial number" :error="form.errors.serial_number" />
-        <Input id="tonnage" v-model="form.tonnage" label="Tonnage" :error="form.errors.tonnage" />
-        <Input id="refrigerant_type" v-model="form.refrigerant_type" label="Refrigerant" :error="form.errors.refrigerant_type" />
-        <Select id="status" v-model="form.status" label="Status" :options="[{ value: 'active', label: 'Active' }, { value: 'needs_service', label: 'Needs service' }, { value: 'retired', label: 'Retired' }]" :error="form.errors.status" />
-        <Button type="submit" :disabled="form.processing">{{ form.processing ? 'Saving…' : 'Add equipment' }}</Button>
+        <Input id="label" v-model="form.label" label="Label" :error="form.errors.label" />
+        <Input id="address" v-model="form.address_line_1" label="Address" :error="form.errors.address_line_1" />
+        <Input id="city" v-model="form.city" label="City" :error="form.errors.city" />
+        <Input id="region" v-model="form.region" label="Region" :error="form.errors.region" />
+        <Input id="postal_code" v-model="form.postal_code" label="Postal code" :error="form.errors.postal_code" />
+        <div v-if="can.includes('locations.view-access-notes')" class="sm:col-span-2">
+            <Textarea id="access_notes" v-model="form.access_notes" label="Access notes" :error="form.errors.access_notes" />
+        </div>
+        <Button type="submit" :disabled="form.processing">{{ form.processing ? 'Saving…' : 'Save' }}</Button>
     </form>
+    <div v-if="can.includes('equipment.create')" class="mt-6">
+        <Link :href="`/app/equipment/create?location=${location.ulid}`"><Button>Add equipment</Button></Link>
+        <Link v-if="can.includes('work-orders.create')" :href="`/app/work-orders/create?location=${location.ulid}`"><Button variant="ghost">New job</Button></Link>
+    </div>
     <ConfirmDialog :open="confirm" title="Archive this location?" body="Active equipment must be moved or decommissioned first. History stays available." @close="confirm = false" @confirm="router.delete(`/app/locations/${location.ulid}`)" />
 </template>

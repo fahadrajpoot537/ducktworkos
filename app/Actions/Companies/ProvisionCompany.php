@@ -11,6 +11,7 @@ use App\Models\CompanyProfile;
 use App\Models\CompanySetting;
 use App\Models\Skill;
 use App\Models\User;
+use App\Services\Operations\FieldCatalog;
 use App\Support\Authorization\PermissionCache;
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Tenancy\TenantContext;
@@ -57,6 +58,25 @@ final class ProvisionCompany
             $this->seedRoles($company);
             $this->copySkillSuggestions();
             $this->copyEquipmentSuggestions();
+            app(FieldCatalog::class)->seedCompany((int) $company->id);
+        } finally {
+            $context->bypass($bypassed);
+            $context->set($previous);
+        }
+    }
+
+    public function backfillCatalogs(Company $company): void
+    {
+        $context = app(TenantContext::class);
+        $previous = $context->id();
+        $bypassed = $context->isBypassed();
+        $context->bypass(false);
+        $context->set($company->id);
+
+        try {
+            $this->copySkillSuggestions();
+            $this->copyEquipmentSuggestions();
+            app(FieldCatalog::class)->seedCompany((int) $company->id);
         } finally {
             $context->bypass($bypassed);
             $context->set($previous);
@@ -76,7 +96,7 @@ final class ProvisionCompany
                 ->first();
 
             if (! $role instanceof Role) {
-                $role = Role::create([
+                $role = Role::query()->create([
                     'name' => $roleName->value,
                     'guard_name' => 'web',
                     'company_id' => $company->id,

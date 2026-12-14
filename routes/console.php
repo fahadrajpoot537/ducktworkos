@@ -14,3 +14,5 @@ Schedule::command('subscriptions:advance')->hourly()->withoutOverlapping();
 Schedule::command('billing:generate')->dailyAt('02:15')->withoutOverlapping();
 Schedule::command('equipment:refresh-flags')->dailyAt('03:10')->withoutOverlapping();
 Schedule::command('equipment:purge-files')->dailyAt('03:40')->withoutOverlapping();
+Schedule::command('agreements:generate-work-orders')->dailyAt('04:10')->withoutOverlapping();
+Schedule::command('agreements:send-reminders')->dailyAt('04:25')->withoutOverlapping();

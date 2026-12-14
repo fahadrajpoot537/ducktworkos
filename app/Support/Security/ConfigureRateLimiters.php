@@ -88,6 +88,16 @@ final class ConfigureRateLimiters
             return Limit::perMinute(30)->by((string) $actor);
         });
 
+        RateLimiter::for('field-sync', function (Request $request): Limit {
+            $actor = $request->user()?->getAuthIdentifier() ?? $request->ip();
+
+            return Limit::perMinute(60)->by((string) $actor);
+        });
+
+        RateLimiter::for('quote-public', function (Request $request): Limit {
+            return Limit::perMinute(10)->by((string) $request->ip());
+        });
+
         RateLimiter::for('app', function (Request $request): Limit {
             $actor = $request->user()?->getAuthIdentifier() ?? $request->ip();
 

@@ -102,6 +102,54 @@ final class EquipmentFileStore
         return $file;
     }
 
+    /**
+     * Store a private file using the same sniffing and re-encode rules as equipment files.
+     * The caller owns the database row. Signatures are always re-encoded PNG.
+     *
+     * @return array{path: string, mime: string, size: int, sha256: string, original: string}
+     */
+    public function keep(UploadedFile $upload, string $directory, bool $pngOnly = false, ?int $maxBytes = null): array
+    {
+        $original = $this->originalName($upload);
+
+        if ($this->hidesAnotherExtension($original)) {
+            throw ValidationException::withMessages(['file' => 'Use a file name with a single extension, such as photo.jpg.']);
+        }
+
+        $path = $upload->getRealPath();
+
+        if (! is_string($path) || ! is_file($path)) {
+            throw ValidationException::withMessages(['file' => 'The file could not be read. Please try again.']);
+        }
+
+        $detected = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        $mime = $this->recognizedMime($path, is_string($detected) ? $detected : '');
+        $extension = $pngOnly ? 'png' : $this->extension($mime);
+
+        if ($extension === null || ($pngOnly && ! str_starts_with($mime, 'image/'))) {
+            throw ValidationException::withMessages(['file' => $pngOnly ? 'A signature must be an image.' : 'Use a photo or a PDF, Word, Excel, PowerPoint, or text file.']);
+        }
+
+        $this->scanner->scan($path);
+        $bytes = $pngOnly ? $this->imageBytes($path, 'png') : $this->payload($path, $extension);
+        $limit = $maxBytes ?? (int) PlatformSetting::get('equipment.files.max_bytes', '10485760');
+
+        if (strlen($bytes) > $limit) {
+            throw ValidationException::withMessages(['file' => 'That file is too large.']);
+        }
+
+        $stored = trim($directory, '/').'/'.Str::ulid().'.'.$extension;
+        Storage::disk($this->diskName())->put($stored, $bytes);
+
+        return [
+            'path' => $stored,
+            'mime' => $pngOnly ? 'image/png' : $this->storedMime($extension),
+            'size' => strlen($bytes),
+            'sha256' => hash('sha256', $bytes),
+            'original' => $original,
+        ];
+    }
+
     public function writeThumbnail(EquipmentFile $file): void
     {
         $mime = (string) $file->getAttribute('mime');
@@ -316,27 +364,25 @@ final class EquipmentFileStore
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
             'application/vnd.openxmlformats-officedocument.presentationml.presentation' => 'pptx',
         ];
-        $extension = $map[$mime] ?? null;
-
-        if ($extension === null && str_starts_with($mime, 'image/')) {
-            $subtype = strtolower((string) preg_replace('/[^a-z0-9]/', '', substr($mime, 6)));
-
-            if (in_array($subtype, ['svg', 'svgxml', 'html', 'xml', 'javascript', 'js'], true)) {
-                return null;
+        if (isset($map[$mime])) {
+            if (str_starts_with($mime, 'image/')) {
+                return $map[$mime];
             }
 
-            $extension = $subtype !== '' ? substr($subtype, 0, 8) : 'img';
+            return in_array($map[$mime], $this->allowedExtensions(), true) ? $map[$mime] : null;
         }
 
-        if ($extension === null) {
+        if (! str_starts_with($mime, 'image/')) {
             return null;
         }
 
-        if (str_starts_with($mime, 'image/')) {
-            return $extension;
+        $subtype = strtolower((string) preg_replace('/[^a-z0-9]/', '', substr($mime, 6)));
+
+        if ($subtype === '' || in_array($subtype, ['svg', 'svgxml', 'html', 'xml', 'javascript', 'js'], true)) {
+            return $subtype === '' ? 'img' : null;
         }
 
-        return in_array($extension, $this->allowedExtensions(), true) ? $extension : null;
+        return substr($subtype, 0, 8);
     }
 
     /**

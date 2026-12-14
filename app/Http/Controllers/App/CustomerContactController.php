@@ -50,7 +50,44 @@ final class CustomerContactController extends Controller
 
         $audit->log('customers.contact_created', 'Added a customer contact.', $customer);
 
-        return back()->with('success', 'Contact saved.');
+        return back()->with('success', 'Saved.');
+    }
+
+    public function update(Request $request, Customer $customer, CustomerContact $contact, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorize('update', $customer);
+        abort_unless((int) $contact->customer_id === (int) $customer->id, 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:160'],
+            'title' => ['nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'is_billing_contact' => ['boolean'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $contact->fill([
+            'name' => $data['name'],
+            'title' => $data['title'] ?? null,
+            'email' => $data['email'] ?? null,
+            'phone' => $data['phone'] ?? null,
+            'phone_normalized' => preg_replace('/\D+/', '', (string) ($data['phone'] ?? '')) ?: null,
+            'is_billing_contact' => (bool) ($data['is_billing_contact'] ?? false),
+            'notes' => $data['notes'] ?? null,
+        ])->save();
+        $audit->log('customers.contact_updated', 'Updated a customer contact.', $customer);
+
+        return back()->with('success', 'Saved.');
+    }
+
+    public function destroy(Customer $customer, CustomerContact $contact, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorize('update', $customer);
+        abort_unless((int) $contact->customer_id === (int) $customer->id, 404);
+        $audit->log('customers.contact_removed', 'Removed a customer contact.', $customer);
+        $contact->delete();
+
+        return back()->with('success', 'Saved.');
     }
 
     public function makePrimary(Customer $customer, CustomerContact $contact): RedirectResponse

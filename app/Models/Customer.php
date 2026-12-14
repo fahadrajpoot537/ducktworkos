@@ -88,4 +88,12 @@ class Customer extends Model
     {
         return $this->hasMany(Location::class);
     }
+
+    /**
+     * @return HasMany<CustomerContact, $this>
+     */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(CustomerContact::class);
+    }
 }

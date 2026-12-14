@@ -38,6 +38,7 @@ const items = computed(() => [
     { label: 'Dashboard', href: '/app', route: 'app.dashboard', permission: null, icon: 'dashboard' },
     { label: 'Customers', href: '/app/customers', route: 'app.customers.index', permission: 'customers.view', icon: 'customers' },
     { label: 'Equipment', href: '/app/equipment', route: 'app.equipment.index', permission: 'equipment.view', icon: 'equipment' },
+    { label: 'Jobs', href: '/app/work-orders', route: 'app.work-orders.index', permission: 'work-orders.view', icon: 'equipment' },
     { label: 'Scan', href: '/app/scan', route: 'app.scan', permission: 'equipment.view', icon: 'scan' },
     { label: 'Technicians', href: '/app/technicians', route: 'app.technicians.index', permission: 'technicians.view', icon: 'technicians' },
     { label: 'Users', href: '/app/users', route: 'app.users.index', permission: 'users.manage', icon: 'users' },

@@ -1,0 +1,382 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Operations;
+
+use App\Enums\QuoteStatus;
+use App\Enums\ServiceInvoiceStatus;
+use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Project;
+use App\Models\Quote;
+use App\Models\QuoteItem;
+use App\Models\ServiceInvoice;
+use App\Models\ServiceInvoiceItem;
+use App\Models\ServicePayment;
+use App\Models\User;
+use App\Models\WorkOrder;
+use App\Models\WorkOrderLaborEntry;
+use App\Models\WorkOrderMaterialEntry;
+use App\Services\Numbering\SequenceNumberer;
+use App\Services\SettingsService;
+use App\Support\Audit\AuditLogger;
+use App\Support\Billing\Cents;
+use Dompdf\Dompdf;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+final class CommercialDocuments
+{
+    public function __construct(
+        private readonly SequenceNumberer $numbers,
+        private readonly SettingsService $settings,
+        private readonly ProjectWorkflow $projects,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     */
+    public function createQuote(WorkOrder $order, array $lines, ?string $validUntil): Quote
+    {
+        $customer = Customer::query()->find($order->customer_id);
+        $company = Company::query()->find($order->company_id);
+
+        if (! $customer instanceof Customer || ! $company instanceof Company || $lines === []) {
+            throw ValidationException::withMessages(['lines' => 'Add at least one quote line.']);
+        }
+
+        return DB::transaction(function () use ($order, $lines, $validUntil, $company, $customer): Quote {
+            $totals = $this->price($company, $lines);
+            $quote = new Quote;
+            $quote->setAttribute('number', $this->numbers->next($company->id, 'quote', 'Q-'));
+            $quote->setAttribute('customer_id', $customer->id);
+            $quote->setAttribute('location_id', $order->location_id);
+            $quote->setAttribute('work_order_id', $order->id);
+            $quote->setAttribute('status', QuoteStatus::Draft);
+            $quote->setAttribute('valid_until', $validUntil);
+            $quote->setAttribute('subtotal_cents', $totals['subtotal']);
+            $quote->setAttribute('tax_cents', $totals['tax']);
+            $quote->setAttribute('total_cents', $totals['total']);
+            $quote->setAttribute('currency', $company->currency);
+            $quote->save();
+
+            foreach ($totals['lines'] as $index => $line) {
+                $item = new QuoteItem([
+                    'description' => $line['description'],
+                    'quantity' => $line['quantity'],
+                    'unit_price_cents' => $line['unit_price_cents'],
+                    'line_total_cents' => $line['line_total_cents'],
+                    'sort' => $index,
+                ]);
+                $item->setAttribute('quote_id', $quote->id);
+                $item->save();
+            }
+
+            $this->audit->log('quotes.created', 'Quote '.$quote->number.' was created.', $quote);
+
+            return $quote;
+        });
+    }
+
+    /**
+     * @return array{quote: Quote, token: string}
+     */
+    public function sendQuote(Quote $quote): array
+    {
+        return DB::transaction(function () use ($quote): array {
+            $locked = Quote::query()->whereKey($quote->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof Quote || ! in_array($locked->status, [QuoteStatus::Draft, QuoteStatus::Sent], true)) {
+                throw ValidationException::withMessages(['status' => 'This quote cannot be sent.']);
+            }
+
+            $token = bin2hex(random_bytes(32));
+            $locked->setAttribute('public_token_hash', hash('sha256', $token));
+            $locked->setAttribute('public_token_expires_at', now()->addDays($this->quoteDays($locked)));
+            $locked->setAttribute('sent_at', now());
+            $locked->setAttribute('status', QuoteStatus::Sent);
+            $locked->save();
+            $this->audit->log('quotes.sent', 'Quote '.$locked->number.' was sent.', $locked);
+
+            return ['quote' => $locked, 'token' => $token];
+        });
+    }
+
+    public function findByToken(string $token): Quote
+    {
+        $quote = Quote::query()->withoutGlobalScopes()->where('public_token_hash', hash('sha256', $token))->first();
+
+        if (! $quote instanceof Quote || $quote->public_token_expires_at === null || $quote->public_token_expires_at->isPast()) {
+            abort(404);
+        }
+
+        return $quote;
+    }
+
+    public function decideQuote(Quote $quote, string $decision, string $name, string $ip): Quote
+    {
+        if (! in_array($decision, ['accepted', 'declined'], true) || trim($name) === '') {
+            throw ValidationException::withMessages(['decision' => 'Enter your name and choose accept or decline.']);
+        }
+
+        return DB::transaction(function () use ($quote, $decision, $name, $ip): Quote {
+            $locked = Quote::query()->withoutGlobalScopes()->whereKey($quote->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof Quote || $locked->status !== QuoteStatus::Sent) {
+                throw ValidationException::withMessages(['quote' => 'This quote can no longer be updated.']);
+            }
+
+            $locked->setAttribute('status', $decision === 'accepted' ? QuoteStatus::Accepted : QuoteStatus::Declined);
+            $locked->accepted_by_name = $name;
+            $locked->setAttribute('accepted_at', now());
+            $locked->setAttribute('accepted_ip_hash', hash_hmac('sha256', $ip, (string) config('app.key')));
+            $locked->save();
+
+            return $locked;
+        });
+    }
+
+    public function invoiceWorkOrder(WorkOrder $order): ServiceInvoice
+    {
+        if ($order->status->value !== 'completed') {
+            throw ValidationException::withMessages(['work_order' => 'Finish the job before creating an invoice.']);
+        }
+
+        $company = Company::query()->findOrFail($order->company_id);
+        $customer = Customer::query()->findOrFail($order->customer_id);
+        $lines = [];
+
+        foreach (WorkOrderLaborEntry::query()->where('work_order_id', $order->id)->where('billable', true)->get() as $labor) {
+            $lines[] = [
+                'description' => ($labor->description ?: 'Labor').' ('.$labor->minutes.' min)',
+                'quantity' => '1',
+                'unit_price_cents' => Cents::labor($labor->minutes, $labor->hourly_rate_cents),
+            ];
+        }
+
+        foreach (WorkOrderMaterialEntry::query()->where('work_order_id', $order->id)->where('billable', true)->get() as $material) {
+            $lines[] = [
+                'description' => $material->description,
+                'quantity' => (string) $material->quantity,
+                'unit_price_cents' => $material->unit_price_cents,
+            ];
+        }
+
+        if ($lines === []) {
+            throw ValidationException::withMessages(['lines' => 'Add billable time or materials before invoicing.']);
+        }
+
+        return $this->storeInvoice($company, $customer, $lines, 'service', $order->id, null);
+    }
+
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     */
+    public function invoiceProject(Project $project, array $lines, string $type): ServiceInvoice
+    {
+        $company = Company::query()->findOrFail($project->company_id);
+        $customer = Customer::query()->findOrFail($project->customer_id);
+        $totals = $this->price($company, $lines);
+        $this->projects->assertInvoiceWithinBudget($project, $totals['total']);
+
+        return $this->storeInvoice($company, $customer, $lines, $type, null, $project->id);
+    }
+
+    public function recordPayment(ServiceInvoice $invoice, int $amountCents, string $method, ?string $reference, User $actor): ServiceInvoice
+    {
+        if ($amountCents < 1) {
+            throw ValidationException::withMessages(['amount' => 'Enter the amount received.']);
+        }
+
+        return DB::transaction(function () use ($invoice, $amountCents, $method, $reference, $actor): ServiceInvoice {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || $locked->status === ServiceInvoiceStatus::Void) {
+                throw ValidationException::withMessages(['invoice' => 'This invoice cannot take a payment.']);
+            }
+
+            if ($locked->amount_paid_cents + $amountCents > $locked->total_cents) {
+                throw ValidationException::withMessages(['amount' => 'That payment is more than the balance.']);
+            }
+
+            $payment = new ServicePayment([
+                'amount_cents' => $amountCents,
+                'method' => $method,
+                'reference' => $reference,
+            ]);
+            $payment->setAttribute('service_invoice_id', $locked->id);
+            $payment->setAttribute('recorded_by', $actor->company_id === $locked->company_id ? $actor->id : null);
+            $payment->save();
+            $locked->setAttribute('amount_paid_cents', $locked->amount_paid_cents + $amountCents);
+            $locked->setAttribute('status', $this->paidStatus($locked));
+            $locked->setAttribute('pdf_path', null);
+            $locked->save();
+            $this->audit->log('service_invoices.payment', 'A payment was recorded on '.$locked->number.'.', $locked);
+
+            return $locked;
+        });
+    }
+
+    public function voidInvoice(ServiceInvoice $invoice, string $reason): ServiceInvoice
+    {
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reason is required.']);
+        }
+
+        return DB::transaction(function () use ($invoice, $reason): ServiceInvoice {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || $locked->status === ServiceInvoiceStatus::Void) {
+                throw ValidationException::withMessages(['invoice' => 'This invoice is already void.']);
+            }
+
+            $locked->void_reason = $reason;
+            $locked->setAttribute('status', ServiceInvoiceStatus::Void);
+            $locked->setAttribute('pdf_path', null);
+            $locked->save();
+            $this->audit->log('service_invoices.voided', 'Invoice '.$locked->number.' was voided.', $locked);
+
+            return $locked;
+        });
+    }
+
+    public function pdf(ServiceInvoice $invoice): string
+    {
+        if (is_string($invoice->pdf_path) && $invoice->pdf_path !== '' && Storage::disk($this->disk())->exists($invoice->pdf_path)) {
+            return $invoice->pdf_path;
+        }
+
+        $company = Company::query()->findOrFail($invoice->company_id);
+        $html = view('pdf.service-invoice', [
+            'invoice' => $invoice,
+            'items' => ServiceInvoiceItem::query()->where('service_invoice_id', $invoice->id)->orderBy('sort')->get(),
+            'company' => $company,
+        ])->render();
+        $dompdf = new Dompdf(['isRemoteEnabled' => false]);
+        $dompdf->loadHtml($html);
+        $dompdf->render();
+        $binary = $dompdf->output();
+
+        if (! is_string($binary) || $binary === '') {
+            throw ValidationException::withMessages(['pdf' => 'The invoice PDF could not be created.']);
+        }
+
+        $path = 'companies/'.$company->ulid.'/invoices/'.$invoice->ulid.'.pdf';
+        Storage::disk($this->disk())->put($path, $binary);
+        $invoice->setAttribute('pdf_path', $path);
+        $invoice->save();
+
+        return $path;
+    }
+
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     */
+    private function storeInvoice(Company $company, Customer $customer, array $lines, string $type, ?int $workOrderId, ?int $projectId): ServiceInvoice
+    {
+        return DB::transaction(function () use ($company, $customer, $lines, $type, $workOrderId, $projectId): ServiceInvoice {
+            $totals = $this->price($company, $lines);
+            $invoice = new ServiceInvoice;
+            $invoice->setAttribute('number', $this->numbers->next($company->id, 'service_invoice', 'INV-'));
+            $invoice->setAttribute('invoice_type', $type);
+            $invoice->setAttribute('customer_id', $customer->id);
+            $invoice->setAttribute('work_order_id', $workOrderId);
+            $invoice->setAttribute('project_id', $projectId);
+            $invoice->setAttribute('status', ServiceInvoiceStatus::Draft);
+            $invoice->setAttribute('subtotal_cents', $totals['subtotal']);
+            $invoice->setAttribute('tax_cents', $totals['tax']);
+            $invoice->setAttribute('total_cents', $totals['total']);
+            $invoice->setAttribute('amount_paid_cents', 0);
+            $invoice->setAttribute('currency', $company->currency);
+            $invoice->setAttribute('billing_name', $customer->company_name ?: $customer->name);
+            $invoice->setAttribute('billing_line_1', $customer->billing_address_line_1);
+            $invoice->setAttribute('billing_city', $customer->billing_city);
+            $invoice->setAttribute('billing_region', $customer->billing_region);
+            $invoice->setAttribute('billing_postal_code', $customer->billing_postal_code);
+            $invoice->setAttribute('billing_country', $customer->billing_country);
+            $invoice->save();
+
+            foreach ($totals['lines'] as $index => $line) {
+                $item = new ServiceInvoiceItem([
+                    'description' => $line['description'],
+                    'quantity' => $line['quantity'],
+                    'unit_price_cents' => $line['unit_price_cents'],
+                    'line_total_cents' => $line['line_total_cents'],
+                    'sort' => $index,
+                ]);
+                $item->setAttribute('service_invoice_id', $invoice->id);
+                $item->save();
+            }
+
+            $this->audit->log('service_invoices.created', 'Invoice '.$invoice->number.' was created.', $invoice);
+
+            return $invoice;
+        });
+    }
+
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     * @return array{subtotal: int, tax: int, total: int, lines: list<array{description: string, quantity: string, unit_price_cents: int, line_total_cents: int}>}
+     */
+    private function price(Company $company, array $lines): array
+    {
+        $stored = $this->settings->get($company, 'work_orders.tax_rate_bps', ['bps' => 0]);
+        $bps = is_array($stored) && is_numeric($stored['bps'] ?? null) ? (int) $stored['bps'] : 0;
+        $priced = [];
+        $subtotal = 0;
+
+        foreach ($lines as $line) {
+            $total = Cents::line($line['unit_price_cents'], $line['quantity']);
+            $subtotal += $total;
+            $priced[] = [
+                'description' => $line['description'],
+                'quantity' => $line['quantity'],
+                'unit_price_cents' => $line['unit_price_cents'],
+                'line_total_cents' => $total,
+            ];
+        }
+
+        $tax = Cents::tax($subtotal, $bps);
+
+        return [
+            'subtotal' => $subtotal,
+            'tax' => $tax,
+            'total' => $subtotal + $tax,
+            'lines' => $priced,
+        ];
+    }
+
+    private function paidStatus(ServiceInvoice $invoice): ServiceInvoiceStatus
+    {
+        if ($invoice->amount_paid_cents <= 0) {
+            return $invoice->issued_at === null ? ServiceInvoiceStatus::Draft : ServiceInvoiceStatus::Sent;
+        }
+
+        if ($invoice->amount_paid_cents < $invoice->total_cents) {
+            return ServiceInvoiceStatus::PartiallyPaid;
+        }
+
+        return ServiceInvoiceStatus::Paid;
+    }
+
+    private function quoteDays(Quote $quote): int
+    {
+        if ($quote->valid_until === null) {
+            return 30;
+        }
+
+        $days = (int) now()->startOfDay()->diffInDays($quote->valid_until, false);
+
+        return max(1, $days);
+    }
+
+    private function disk(): string
+    {
+        $disk = config('unitledger.equipment_disk');
+
+        return is_string($disk) && $disk !== '' ? $disk : 'local';
+    }
+}

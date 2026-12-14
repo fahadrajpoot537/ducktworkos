@@ -10,7 +10,9 @@ use App\Models\Company;
 use App\Models\CustomerContact;
 use App\Models\Equipment;
 use App\Models\EquipmentFile;
+use App\Models\EquipmentType;
 use App\Models\Location;
+use App\Models\RefrigerantType;
 use App\Queries\App\EquipmentIndexQuery;
 use App\Queries\App\EquipmentTimelineQuery;
 use App\Services\Equipment\WarrantyStatus;
@@ -64,14 +66,43 @@ final class EquipmentController extends Controller
         ]);
     }
 
+    public function create(Request $request): Response
+    {
+        $this->authorize('create', Equipment::class);
+        $customerUlid = $request->string('customer')->toString();
+        $locationUlid = $request->string('location')->toString();
+
+        $locations = Location::query()
+            ->with('customer:id,ulid,name,company_id')
+            ->when($customerUlid !== '', function ($query) use ($customerUlid): void {
+                $query->whereHas('customer', fn ($customer) => $customer->where('ulid', $customerUlid));
+            })
+            ->orderBy('label')
+            ->get(['id', 'ulid', 'label', 'customer_id', 'company_id']);
+
+        $known = $locations->contains(fn (Location $row): bool => $row->ulid === $locationUlid);
+
+        return Inertia::render('App/Equipment/Form', [
+            'locations' => $locations->map(fn (Location $location): array => [
+                'ulid' => $location->ulid,
+                'label' => $location->label,
+                'customer' => $location->customer?->name,
+            ])->values(),
+            'types' => $this->typeOptions(),
+            'refrigerants' => $this->refrigerantOptions(),
+            'location' => $known ? $locationUlid : '',
+        ]);
+    }
+
     public function store(EquipmentRequest $request, Location $location, AuditLogger $audit): RedirectResponse
     {
-        $equipment = new Equipment($request->safe()->all());
+        $equipment = new Equipment($request->safe()->except(['equipment_type_ulid', 'refrigerant_type_ulid']));
         $equipment->location_id = $location->id;
+        $this->applyCatalog($equipment, $request);
         $equipment->save();
         $audit->log('equipment.created', 'Created equipment.', $equipment);
 
-        return to_route('app.equipment.show', $equipment)->with('success', 'Equipment added.');
+        return to_route('app.equipment.show', $equipment)->with('success', 'Saved.');
     }
 
     public function show(Request $request, Equipment $equipment, WarrantyStatus $warranty, EquipmentTimelineQuery $timeline): Response
@@ -81,6 +112,7 @@ final class EquipmentController extends Controller
             'location:id,ulid,label,name,company_id,customer_id',
             'location.customer:id,ulid,name,company_id',
             'equipmentType:id,ulid,name,company_id',
+            'refrigerantType:id,ulid,name,company_id',
         ]);
         $company = Company::query()->find($equipment->getAttributes()['company_id'] ?? null);
         $timezone = $company instanceof Company ? $company->timezone : 'UTC';
@@ -122,7 +154,11 @@ final class EquipmentController extends Controller
                     'name' => $equipment->location?->customer?->name,
                 ],
                 'type' => $equipment->equipmentType?->name,
+                'equipment_type_ulid' => $equipment->equipmentType?->ulid,
+                'refrigerant_type_ulid' => $equipment->refrigerantType?->ulid,
             ],
+            'types' => $this->typeOptions(),
+            'refrigerants' => $this->refrigerantOptions(),
             'timeline' => Inertia::defer(fn (): array => $timeline->page($equipment, $request)),
             'files' => Inertia::defer(fn () => EquipmentFile::query()
                 ->where('equipment_id', $equipment->id)
@@ -157,10 +193,12 @@ final class EquipmentController extends Controller
 
     public function update(EquipmentRequest $request, Equipment $equipment, AuditLogger $audit): RedirectResponse
     {
-        $equipment->update($request->safe()->all());
+        $equipment->fill($request->safe()->except(['equipment_type_ulid', 'refrigerant_type_ulid']));
+        $this->applyCatalog($equipment, $request);
+        $equipment->save();
         $audit->log('equipment.updated', 'Updated equipment.', $equipment);
 
-        return back()->with('success', 'Equipment updated.');
+        return back()->with('success', 'Saved.');
     }
 
     public function destroy(Equipment $equipment, AuditLogger $audit): RedirectResponse
@@ -171,5 +209,58 @@ final class EquipmentController extends Controller
         $equipment->delete();
 
         return to_route('app.locations.show', ['location' => $locationUlid])->with('success', 'Equipment deleted.');
+    }
+
+    /**
+     * @return list<array{ulid: string, name: string}>
+     */
+    private function typeOptions(): array
+    {
+        return array_values(EquipmentType::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['ulid', 'name', 'company_id'])
+            ->map(fn (EquipmentType $type): array => [
+                'ulid' => $type->ulid,
+                'name' => $type->name,
+            ])->all());
+    }
+
+    /**
+     * @return list<array{ulid: string, name: string}>
+     */
+    private function refrigerantOptions(): array
+    {
+        return array_values(RefrigerantType::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['ulid', 'name', 'company_id'])
+            ->map(fn (RefrigerantType $type): array => [
+                'ulid' => $type->ulid,
+                'name' => $type->name,
+            ])->all());
+    }
+
+    private function applyCatalog(Equipment $equipment, EquipmentRequest $request): void
+    {
+        $typeUlid = $request->string('equipment_type_ulid')->toString();
+        $refrigerantUlid = $request->string('refrigerant_type_ulid')->toString();
+
+        if ($typeUlid !== '') {
+            $type = EquipmentType::query()->where('ulid', $typeUlid)->first();
+
+            if ($type instanceof EquipmentType) {
+                $equipment->setAttribute('equipment_type_id', $type->id);
+            }
+        }
+
+        if ($refrigerantUlid !== '') {
+            $refrigerant = RefrigerantType::query()->where('ulid', $refrigerantUlid)->first();
+
+            if ($refrigerant instanceof RefrigerantType) {
+                $equipment->setAttribute('refrigerant_type_id', $refrigerant->id);
+                $equipment->refrigerant_type = $refrigerant->name;
+            }
+        }
     }
 }
