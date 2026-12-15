@@ -20,7 +20,7 @@ function refresh(): void {
 }
 
 const home = computed(() => {
-    const user = usePage().props.auth.user;
+    const user = usePage().props.auth?.user;
 
     if (!user) {
         return '/';

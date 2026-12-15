@@ -195,7 +195,10 @@ it('saves a valid customer, rejects a blank name, and hides the row from another
     $this->actingAs($other)->get('/app/customers/'.$saved->ulid)->assertNotFound()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Errors/Show')
-            ->where('message', 'The link may be out of date, or the record is not in this company.'));
+            ->where('message', 'The link may be out of date, or the record is not in this company.')
+            ->where('auth.user.email', $other->email)
+            ->has('branding.primary')
+            ->has('flash'));
 });
 
 it('turns an unexpected save error into a reference and leaves no new row', function () {

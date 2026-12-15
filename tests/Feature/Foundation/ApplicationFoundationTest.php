@@ -29,6 +29,10 @@ it('renders unknown urls as an in-app not found page', function () {
             ->where('status', 404));
 });
 
+it('does not expose a direct invoice file url', function () {
+    $this->get('/storage/invoices/secret.pdf')->assertNotFound();
+});
+
 it('registers the company login and registration routes', function () {
     expect(Route::has('login'))->toBeTrue()
         ->and(Route::has('login.store'))->toBeTrue()

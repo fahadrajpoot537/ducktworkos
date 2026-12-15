@@ -41,6 +41,8 @@ final class FriendlyExceptions
             return back()->with('error', 'We could not save your changes. Nothing was saved.')->with('error_reference', $reference);
         }
 
+        RenderInertiaErrors::ensureShared($request);
+
         return Inertia::render('Errors/Show', [
             'status' => 500,
             'message' => 'Something went wrong. The request did not finish. Try again in a moment.',

@@ -6,9 +6,11 @@
         "build": "vite build && node scripts/relocate-worker.mjs",
         "dev": "vite",
         "typecheck": "vue-tsc --noEmit",
-        "test:js": "vitest run"
+        "test:js": "vitest run",
+        "test:e2e": "node scripts/e2e.mjs"
     },
     "devDependencies": {
+        "@playwright/test": "^1.66.0",
         "@tailwindcss/vite": "^4.0.0",
         "@types/node": "^26.6.6",
         "@vitejs/plugin-vue": "^6.0.10",

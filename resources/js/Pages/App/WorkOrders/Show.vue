@@ -405,6 +405,7 @@ function confirmAction(): void {
                     <form v-else-if="abilities.file && item.type === 'photo_required'" class="mt-3 space-y-3" @submit.prevent="saveFile">
                         <FormErrors :errors="upload.errors" />
                         <input :id="`photo-${item.ulid}`" class="block text-sm" type="file" accept="image/*" capture="environment" @change="chooseFile($event, item.ulid)">
+                        <p v-if="upload.errors.file" class="text-sm text-red-700">{{ upload.errors.file }}</p>
                         <Button type="submit" :disabled="upload.processing || !upload.file">Upload photo</Button>
                     </form>
                     <div v-else-if="item.type === 'signature_required'" class="mt-3 space-y-2">
@@ -478,6 +479,7 @@ function confirmAction(): void {
             <form v-if="abilities.file" class="max-w-xl space-y-3" @submit.prevent="saveFile">
                 <FormErrors :errors="upload.errors" />
                 <input id="job_file" class="block text-sm" type="file" accept="image/*,.pdf" capture="environment" @change="chooseFile">
+                <p v-if="upload.errors.file" class="text-sm text-red-700">{{ upload.errors.file }}</p>
                 <Button type="submit" :disabled="upload.processing || !upload.file">Upload file</Button>
             </form>
             <form v-if="abilities.file" class="max-w-xl space-y-3" @submit.prevent="saveSignature(signature.checklist_item_ulid)">
@@ -486,6 +488,7 @@ function confirmAction(): void {
                 <Input id="signer_name" v-model="signature.signer_name" label="Signer name" :error="signature.errors.signer_name" />
                 <Select id="signature_item" v-model="signature.checklist_item_ulid" label="Checklist item" :options="[{ value: '', label: 'Job signature' }, ...order.checklists.flatMap((list) => list.items.filter((item) => item.type === 'signature_required').map((item) => ({ value: item.ulid, label: item.label })))]" />
                 <SignaturePad ref="pad" />
+                <p v-if="signature.errors.file" class="text-sm text-red-700">{{ signature.errors.file }}</p>
                 <Button type="submit" :disabled="signature.processing">Save signature</Button>
             </form>
         </div>
@@ -521,9 +524,10 @@ function confirmAction(): void {
         :body="confirm === 'cancel' ? 'The job will be canceled. Nothing already recorded is deleted.' : 'Save this change?'"
         @close="confirm = null"
         @confirm="confirmAction"
-    />
-    <form v-if="confirm === 'hold' || confirm === 'cancel' || confirm === 'reopen'" class="mt-4 max-w-xl space-y-3">
-        <Input id="reason" v-model="reason.reason" label="Reason" :error="reason.errors.reason" />
-        <FormErrors :errors="reason.errors" />
-    </form>
+    >
+        <form v-if="confirm === 'hold' || confirm === 'cancel' || confirm === 'reopen'" class="space-y-3" @submit.prevent="confirmAction">
+            <Input id="reason" v-model="reason.reason" label="Reason" :error="reason.errors.reason" />
+            <FormErrors :errors="reason.errors" />
+        </form>
+    </ConfirmDialog>
 </template>

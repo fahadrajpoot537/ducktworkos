@@ -21,7 +21,12 @@
 /storage/*.key
 /storage/pail
 /storage/framework/phpstan
+/storage/framework/e2e.sqlite
+/storage/framework/e2e.sqlite-journal
+/storage/framework/e2e-manifest.json
 /storage/phpstan.txt
+/playwright-report/
+/test-results/
 /vendor
 Homestead.json
 Homestead.yaml

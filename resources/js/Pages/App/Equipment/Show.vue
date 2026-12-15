@@ -16,7 +16,7 @@ import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
 import { Deferred, Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
     equipment: {
@@ -68,6 +68,22 @@ const form = useForm({
     warranty_expiry: props.equipment.warranty_expiry ?? '',
     notes: props.equipment.notes ?? '',
     status: props.equipment.status,
+});
+watch(() => props.equipment.ulid, () => {
+    form.manufacturer = props.equipment.manufacturer;
+    form.model = props.equipment.model ?? '';
+    form.unit_tag = props.equipment.unit_tag ?? '';
+    form.serial_number = props.equipment.serial_number ?? '';
+    form.tonnage = props.equipment.tonnage ?? '';
+    form.equipment_type_ulid = props.equipment.equipment_type_ulid ?? '';
+    form.refrigerant_type_ulid = props.equipment.refrigerant_type_ulid ?? '';
+    form.install_date = props.equipment.install_date ?? '';
+    form.warranty_expiry = props.equipment.warranty_expiry ?? '';
+    form.notes = props.equipment.notes ?? '';
+    form.status = props.equipment.status;
+});
+watch(() => props.equipment.status, (status) => {
+    form.status = status;
 });
 const typeOptions = computed(() => [{ value: '', label: 'No type' }, ...(props.types ?? []).map((type) => ({ value: type.ulid, label: type.name }))]);
 const refrigerantOptions = computed(() => [{ value: '', label: 'No refrigerant' }, ...(props.refrigerants ?? []).map((type) => ({ value: type.ulid, label: type.name }))]);

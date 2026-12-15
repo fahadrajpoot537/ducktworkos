@@ -7,8 +7,9 @@ export default { layout: AuthLayout };
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
 import Input from '@/Components/ui/Input.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 
+const page = usePage();
 const props = defineProps<{ token: string; email: string }>();
 
 const form = useForm({
@@ -26,6 +27,7 @@ function submit(): void {
 <template>
     <Head title="Choose a new password" />
     <h1 class="text-2xl font-semibold text-ink">Choose a new password</h1>
+    <p v-if="page.props.flash.error" role="alert" class="mt-4 text-sm text-red-700">{{ page.props.flash.error }}</p>
     <form class="mt-8 space-y-4" @submit.prevent="submit">
         <Input id="email" v-model="form.email" label="Email" type="email" :error="form.errors.email" />
         <Input id="password" v-model="form.password" label="New password" type="password" :error="form.errors.password" />

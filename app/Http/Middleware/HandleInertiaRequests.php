@@ -95,27 +95,27 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'flash' => [
                 'success' => function () use ($request): ?string {
-                    $value = $request->session()->get('success');
+                    $value = $this->remembered($request, 'success');
 
                     return is_string($value) ? $value : null;
                 },
                 'error' => function () use ($request): ?string {
-                    $value = $request->session()->get('error');
+                    $value = $this->remembered($request, 'error');
 
                     return is_string($value) ? $value : null;
                 },
                 'reference' => function () use ($request): ?string {
-                    $value = $request->session()->get('error_reference');
+                    $value = $this->remembered($request, 'error_reference');
 
                     return is_string($value) ? $value : null;
                 },
                 'invite_url' => function () use ($request): ?string {
-                    $value = $request->session()->get('invite_url');
+                    $value = $this->remembered($request, 'invite_url');
 
                     return is_string($value) ? $value : null;
                 },
                 'project' => function () use ($request): ?array {
-                    $value = $request->session()->get('project');
+                    $value = $this->remembered($request, 'project');
 
                     if (! is_array($value) || ! is_string($value['message'] ?? null) || ! is_string($value['href'] ?? null) || ! is_string($value['number'] ?? null)) {
                         return null;
@@ -141,6 +141,15 @@ class HandleInertiaRequests extends Middleware
             'subscription_warning' => $warning,
             'field_limits' => $this->fieldLimits($request, $company),
         ];
+    }
+
+    private function remembered(Request $request, string $key): mixed
+    {
+        if (! $request->hasSession()) {
+            return null;
+        }
+
+        return $request->session()->get($key);
     }
 
     /**

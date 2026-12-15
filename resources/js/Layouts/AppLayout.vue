@@ -15,7 +15,7 @@ import { computed, ref, watch } from 'vue';
 const page = usePage();
 
 watch(() => {
-    const user = page.props.auth.user;
+    const user = page.props.auth?.user;
 
     return user?.company_ulid ? `${user.ulid}:${user.company_ulid}` : '';
 }, (value) => {
@@ -31,11 +31,15 @@ watch(() => {
 }, { immediate: true });
 const logoBroken = ref(false);
 
-watch(() => page.props.branding.logo_url, () => {
+watch(() => page.props.branding?.logo_url, () => {
     logoBroken.value = false;
 });
 
 watch(() => page.props.branding, (branding) => {
+    if (!branding?.primary || !branding.accent) {
+        return;
+    }
+
     document.documentElement.style.setProperty('--color-brand', branding.primary);
     document.documentElement.style.setProperty('--brand-navy', branding.primary);
     document.documentElement.style.setProperty('--color-accent', branding.accent);
@@ -50,8 +54,8 @@ watch(collapsed, (value) => {
     window.localStorage.setItem('sidebar', value ? 'collapsed' : 'open');
 });
 
-const can = computed(() => page.props.auth.can);
-const lock = computed(() => page.props.subscription_lock);
+const can = computed(() => page.props.auth?.can ?? []);
+const lock = computed(() => page.props.subscription_lock ?? { locked: false, allowed_routes: [], message: '' });
 const items = computed(() => [
     { label: 'Dashboard', href: '/app', route: 'app.dashboard', permission: null, icon: 'dashboard' },
     { label: 'Customers', href: '/app/customers', route: 'app.customers.index', permission: 'customers.view', icon: 'customers' },
@@ -179,8 +183,8 @@ function onSearchKey(event: KeyboardEvent): void {
     }
 }
 
-const toast = computed(() => notices.message ?? page.props.flash.success ?? page.props.flash.error);
-const tone = computed(() => (notices.message ? notices.tone : page.props.flash.error ? 'error' as const : 'success' as const));
+const toast = computed(() => notices.message ?? page.props.flash?.success ?? page.props.flash?.error ?? null);
+const tone = computed(() => (notices.message ? notices.tone : page.props.flash?.error ? 'error' as const : 'success' as const));
 </script>
 
 <template>
@@ -188,7 +192,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
         <p v-if="page.props.subscription_warning" class="bg-accent px-4 py-2 text-sm font-semibold text-brand">
             {{ page.props.subscription_warning }}
         </p>
-        <p v-if="page.props.flash.project" class="bg-white px-4 py-2 text-sm text-brand">
+        <p v-if="page.props.flash?.project" class="bg-white px-4 py-2 text-sm text-brand">
             {{ page.props.flash.project.message }}
             <Link class="font-semibold underline" :href="page.props.flash.project.href">{{ page.props.flash.project.number }}</Link>
         </p>
@@ -202,7 +206,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
         <div class="flex min-h-0 min-w-0 flex-1 overflow-x-clip">
             <aside class="hidden h-full shrink-0 flex-col overflow-hidden bg-brand text-white lg:flex" :class="collapsed ? 'w-20' : 'w-64'">
                 <div class="flex items-center justify-between gap-2 px-4 py-4">
-                    <img v-if="!collapsed && page.props.branding.logo_url && !logoBroken" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain" @error="logoBroken = true">
+                    <img v-if="!collapsed && page.props.branding?.logo_url && !logoBroken" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain" @error="logoBroken = true">
                     <span v-else-if="!collapsed" class="block h-11 overflow-hidden">
                         <img src="/logo.png" alt="Ductworkos" width="271" height="175" class="-mt-[34px] h-[118px] w-auto max-w-none mix-blend-lighten">
                     </span>
@@ -284,10 +288,10 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
                     </div>
                     <div class="ml-auto flex items-center gap-3">
                         <OfflineStatus />
-                        <span class="hidden text-sm font-semibold text-brand sm:inline">{{ page.props.auth.user?.name }}</span>
+                        <span class="hidden text-sm font-semibold text-brand sm:inline">{{ page.props.auth?.user?.name }}</span>
                         <Dropdown>
                             <template #trigger>
-                                <Avatar :name="page.props.auth.user?.name ?? 'U'" />
+                                <Avatar :name="page.props.auth?.user?.name ?? 'U'" />
                             </template>
                             <button type="button" class="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas" @click="logout">Sign out</button>
                         </Dropdown>
@@ -300,7 +304,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
         </div>
         <Drawer :open="open" @close="open = false">
             <template #brand>
-                <img v-if="page.props.branding.logo_url && !logoBroken" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain" @error="logoBroken = true">
+                <img v-if="page.props.branding?.logo_url && !logoBroken" :src="page.props.branding.logo_url" alt="" class="h-10 max-w-36 object-contain" @error="logoBroken = true">
                 <span v-else class="block h-11 overflow-hidden">
                     <img src="/logo.png" alt="Ductworkos" width="271" height="175" class="-mt-[34px] h-[118px] w-auto max-w-none mix-blend-lighten">
                 </span>
@@ -314,6 +318,6 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
                 {{ item.label }}
             </span>
         </Drawer>
-        <Toast :message="toast" :tone="tone" :reference="page.props.flash.reference" @close="notices.message = null" />
+        <Toast :message="toast" :tone="tone" :reference="page.props.flash?.reference" @close="notices.message = null" />
     </div>
 </template>

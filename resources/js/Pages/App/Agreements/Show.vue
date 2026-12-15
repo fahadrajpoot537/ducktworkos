@@ -31,17 +31,17 @@ const props = defineProps<{
 const can = computed(() => usePage().props.auth.can);
 const reason = useForm({ reason: '' });
 const skip = useForm({ visit: '', reason: '' });
-const base = `/app/agreements/${props.agreement.ulid}`;
-const tabs = [
-    { id: 'overview', label: 'Overview', href: base },
-    { id: 'units', label: 'Units', href: `${base}?tab=units` },
-    { id: 'visits', label: 'Visit schedule', href: `${base}?tab=visits` },
-    { id: 'work', label: 'Work orders', href: `${base}?tab=work` },
-    { id: 'usage', label: 'Usage', href: `${base}?tab=usage` },
-    { id: 'renewal', label: 'Renewal', href: `${base}?tab=renewal` },
-    { id: 'documents', label: 'Documents', href: `${base}?tab=documents` },
-];
-const current = computed(() => tabs.some((tab) => tab.id === props.tab) ? props.tab : 'overview');
+const base = computed(() => `/app/agreements/${props.agreement.ulid}`);
+const tabs = computed(() => [
+    { id: 'overview', label: 'Overview', href: base.value },
+    { id: 'units', label: 'Units', href: `${base.value}?tab=units` },
+    { id: 'visits', label: 'Visit schedule', href: `${base.value}?tab=visits` },
+    { id: 'work', label: 'Work orders', href: `${base.value}?tab=work` },
+    { id: 'usage', label: 'Usage', href: `${base.value}?tab=usage` },
+    { id: 'renewal', label: 'Renewal', href: `${base.value}?tab=renewal` },
+    { id: 'documents', label: 'Documents', href: `${base.value}?tab=documents` },
+]);
+const current = computed(() => (tabs.value.some((tab) => tab.id === props.tab) ? props.tab : 'overview'));
 
 function money(cents: number): string {
     return `$${Math.floor(cents / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;

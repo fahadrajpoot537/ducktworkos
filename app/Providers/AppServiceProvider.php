@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Actions\Security\ResetUserPassword;
 use App\Actions\Security\UpdateUserPassword;
 use App\Enums\CompanyStatus;
 use App\Enums\SuspensionReason;
@@ -61,6 +62,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
+use Laravel\Fortify\Contracts\ResetsUserPasswords;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Laravel\Fortify\Events\TwoFactorAuthenticationFailed;
@@ -179,6 +181,7 @@ class AppServiceProvider extends ServiceProvider
             $this->app->singleton(LogoutResponseContract::class, LogoutResponse::class);
             $this->app->singleton(TwoFactorLoginResponseContract::class, TwoFactorLoginResponse::class);
             $this->app->singleton(UpdatesUserPasswords::class, UpdateUserPassword::class);
+            $this->app->singleton(ResetsUserPasswords::class, ResetUserPassword::class);
 
             Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])
                 ->middleware(['web', 'guest', 'throttle:two-factor'])

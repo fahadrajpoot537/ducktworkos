@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Exceptions;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use App\Support\Billing\BillingSuspensionAccess;
 use Illuminate\Http\Request;
@@ -35,11 +36,63 @@ final class RenderInertiaErrors
             return $response;
         }
 
+        self::ensureShared($request);
+
         return Inertia::render('Errors/Show', [
             'status' => $status,
             'message' => $this->message($status),
             'billing_href' => $this->billingHref($request, $status),
         ])->toResponse($request)->setStatusCode($status);
+    }
+
+    /**
+     * Model binding can fail before the Inertia middleware shares page data.
+     * The error screen still needs the signed-in user, or the shell crashes.
+     */
+    public static function ensureShared(Request $request): void
+    {
+        if (is_array(Inertia::getShared('auth'))) {
+            return;
+        }
+
+        if (! $request->hasSession()) {
+            self::shareFallback();
+
+            return;
+        }
+
+        try {
+            Inertia::share(app(HandleInertiaRequests::class)->share($request));
+        } catch (Throwable $exception) {
+            report($exception);
+            self::shareFallback();
+        }
+    }
+
+    private static function shareFallback(): void
+    {
+        Inertia::share([
+            'auth' => ['user' => null, 'can' => []],
+            'flash' => [
+                'success' => null,
+                'error' => null,
+                'reference' => null,
+                'invite_url' => null,
+                'project' => null,
+            ],
+            'branding' => [
+                'primary' => '#011441',
+                'accent' => '#FCCA14',
+                'logo_url' => null,
+                'favicon_url' => null,
+            ],
+            'subscription_lock' => [
+                'locked' => false,
+                'allowed_routes' => [],
+                'message' => '',
+            ],
+            'subscription_warning' => null,
+        ]);
     }
 
     private function message(int $status): string
