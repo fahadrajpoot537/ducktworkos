@@ -83,6 +83,17 @@ Route::get('/', function (Request $request) {
     return response($html)->header('Content-Type', 'text/html; charset=UTF-8');
 })->name('home');
 
+Route::get('/build/sw.js', function () {
+    $path = public_path('build/worker.js');
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, [
+        'Content-Type' => 'application/javascript',
+        'Service-Worker-Allowed' => '/',
+        'Cache-Control' => 'no-cache',
+    ]);
+})->name('pwa.worker');
+
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', fn () => Inertia::render('Auth/Login'))->name('login');
     Route::get('/register', [RegisterCompanyController::class, 'create'])->name('register');

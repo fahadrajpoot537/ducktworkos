@@ -267,7 +267,19 @@ Milestone 3: customers and contacts, locations, equipment actions, catalogs, QR 
 
 Tax rates and proration are not decided. Refrigerant amounts are stored in grams. File size, count, and types come from `platform_settings`. Whether technicians should get `equipment.update` is open. They do not have it now.
 
-Not built yet: jobs, dispatch and scheduling, agreements, customer invoices, QuickBooks, card processing, and an offline app.
+Not built yet: agreement and project screens, QuickBooks, and card processing. The offline foundation is described under Offline and PWA. Full sync hardening is still ahead.
+
+## Offline and PWA
+
+A technician can install Ductworkos and keep working on jobs already opened on that device. The app shell (JavaScript, CSS, fonts, and icons) is cached by a service worker bundled with the app. My day and an assigned job page are cached only for the signed-in user and company. Admin pages, billing, invoices, quotes, PDFs, and file downloads are not cached.
+
+What works offline, after the page was opened while online: My day, the job you already opened, and saving a note, a checklist answer, labor, materials, a photo, or a signature. The screen says "Saved on this device. It will sync when you are online." It does not say the server saved it.
+
+What needs the internet: signing in, dispatch, quotes, invoices, settings, file downloads, and any job that was never opened on this device.
+
+Sync: the device sends queued changes one at a time, in order, when the browser comes back online, on a timer, and with Background Sync where the browser supports it. The same `client_uuid` is sent again if a request is retried. The server returns the existing row instead of creating a second one. A job that is finished, no longer assigned, or blocked by a suspended subscription is marked failed with a short reason and is not retried forever. A 401 or 419 stops the queue and asks the person to sign in again. The queued changes stay on the device.
+
+Privacy: the queue is stored in IndexedDB under the user and company, and it does not hold passwords, session tokens, or location access notes. Signing out asks to sync first, then warns before unsynced changes are removed, and deletes the cache and the queue. Switching user or company warns and then deletes them too. Those changes cannot be synced under the new sign-in.
 
 ## Testing and quality
 
@@ -278,7 +290,8 @@ Not built yet: jobs, dispatch and scheduling, agreements, customer invoices, Qui
 | `composer analyse` | Larastan level 8 |
 | `composer ci` | Pint, Larastan, and Pest |
 | `npm run typecheck` | `vue-tsc` |
-| `npm run build` | Production assets |
+| `npm run test:js` | Vitest for the offline queue and cache allow-list |
+| `npm run build` | Production assets, including the web app manifest and service worker |
 
 ## Docs
 

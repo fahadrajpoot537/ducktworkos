@@ -13,8 +13,10 @@ import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import SignaturePad from '@/Components/SignaturePad.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { enqueue, type QueueType } from '@/offline/queue';
+import { offlineState, pendingFor, refreshOffline } from '@/offline/register';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, ref } from 'vue';
 
 type Item = {
     ulid: string;
@@ -101,18 +103,87 @@ const replacement = useForm({ unit_price_cents: 0 });
 const upload = useForm<{ file: File | null; kind: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, kind: 'photo', checklist_item_ulid: '', client_uuid: '' });
 const signature = useForm<{ file: File | null; signer_name: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, signer_name: '', checklist_item_ulid: '', client_uuid: '' });
 
+const page = usePage();
+const deviceMessage = ref('');
+const pendingHere = computed(() => pendingFor(props.order.ulid));
+const pendingItems = computed(() => offlineState.items.filter((item) => item.work_order_ulid === props.order.ulid && item.status !== 'done'));
+
 function uuid(): string {
     return crypto.randomUUID();
 }
 
-function saveNote(): void {
-    note.client_uuid = uuid();
+function fieldLimit(type: QueueType): number {
+    const limits = page.props.field_limits as { photo_max_bytes?: number; signature_max_bytes?: number } | undefined;
+
+    return type === 'signature' ? (limits?.signature_max_bytes ?? 1048576) : (limits?.photo_max_bytes ?? 10485760);
+}
+
+async function keepLocal(type: QueueType, id: string, body: Record<string, string | number | boolean | null>, blob?: Blob): Promise<boolean> {
+    if (navigator.onLine) {
+        return false;
+    }
+
+    const user = page.props.auth.user;
+
+    if (!user?.company_ulid) {
+        return false;
+    }
+
+    try {
+        await enqueue({
+            client_uuid: id,
+            type,
+            work_order_ulid: props.order.ulid,
+            created_at: new Date().toISOString(),
+            status: 'pending',
+            attempts: 0,
+            last_error: '',
+            user_ulid: user.ulid,
+            company_ulid: user.company_ulid,
+            body,
+            blob,
+        }, fieldLimit(type));
+    } catch (error) {
+        deviceMessage.value = error instanceof Error ? error.message : 'That change was not saved on this device.';
+
+        return true;
+    }
+
+    deviceMessage.value = 'Saved on this device. It will sync when you are online.';
+    await refreshOffline();
+
+    return true;
+}
+
+async function saveNote(): Promise<void> {
+    const id = uuid();
+
+    if (await keepLocal('note', id, { body: note.body, visibility: note.visibility })) {
+        note.reset('body');
+
+        return;
+    }
+
+    note.client_uuid = id;
     note.post(`/app/work-orders/${props.order.ulid}/notes`, { onSuccess: () => note.reset('body', 'client_uuid') });
 }
 
-function saveChecklist(item: Item, field: 'check' | 'number' | 'text'): void {
-    checklist.client_uuid = uuid();
+async function saveChecklist(item: Item, field: 'check' | 'number' | 'text'): Promise<void> {
+    const id = uuid();
     checklist.value_check = field === 'check';
+
+    if (await keepLocal('checklist', id, {
+        checklist_item_ulid: item.ulid,
+        value_check: checklist.value_check,
+        value_number: checklist.value_number,
+        value_text: checklist.value_text,
+    })) {
+        checklist.reset();
+
+        return;
+    }
+
+    checklist.client_uuid = id;
     checklist.post(`/app/work-orders/${props.order.ulid}/checklist/${item.ulid}`, { onSuccess: () => checklist.reset() });
 }
 
@@ -128,13 +199,42 @@ function toggleTimer(): void {
     timerOn.value = false;
 }
 
-function saveLabor(): void {
-    labor.client_uuid = uuid();
+async function saveLabor(): Promise<void> {
+    const id = uuid();
+
+    if (await keepLocal('labor', id, {
+        technician_ulid: labor.technician_ulid,
+        minutes: Number(labor.minutes),
+        description: labor.description,
+        billable: labor.billable,
+    })) {
+        labor.reset('minutes', 'description');
+
+        return;
+    }
+
+    labor.client_uuid = id;
     labor.post(`/app/work-orders/${props.order.ulid}/labor`, { onSuccess: () => labor.reset('minutes', 'description', 'client_uuid', 'adjustment_ulid') });
 }
 
-function saveMaterial(): void {
-    material.client_uuid = uuid();
+async function saveMaterial(): Promise<void> {
+    const id = uuid();
+
+    if (await keepLocal('material', id, {
+        description: material.description,
+        sku: material.sku,
+        quantity: material.quantity,
+        unit_cost_cents: Number(material.unit_cost_cents),
+        unit_price_cents: material.unit_price_cents === '' ? null : Number(material.unit_price_cents),
+        billable: material.billable,
+        taxable: material.taxable,
+    })) {
+        material.reset('description', 'sku');
+
+        return;
+    }
+
+    material.client_uuid = id;
     material.post(`/app/work-orders/${props.order.ulid}/materials`, { onSuccess: () => material.reset('description', 'sku', 'client_uuid', 'adjustment_ulid') });
 }
 
@@ -146,7 +246,16 @@ function chooseFile(event: Event, itemUlid = ''): void {
     upload.client_uuid = uuid();
 }
 
-function saveFile(): void {
+async function saveFile(): Promise<void> {
+    const id = upload.client_uuid || uuid();
+
+    if (upload.file && await keepLocal('photo', id, { kind: upload.kind, checklist_item_ulid: upload.checklist_item_ulid }, upload.file)) {
+        upload.reset();
+
+        return;
+    }
+
+    upload.client_uuid = id;
     upload.post(`/app/work-orders/${props.order.ulid}/files`, { forceFormData: true, onSuccess: () => upload.reset() });
 }
 
@@ -159,9 +268,21 @@ async function saveSignature(itemUlid = ''): Promise<void> {
 
     signature.file = new File([blob], 'signature.png', { type: 'image/png' });
     signature.checklist_item_ulid = itemUlid;
-    signature.client_uuid = uuid();
+    const id = uuid();
+
+    if (await keepLocal('signature', id, { signer_name: signature.signer_name, checklist_item_ulid: itemUlid }, signature.file)) {
+        signature.reset('signer_name', 'file');
+
+        return;
+    }
+
+    signature.client_uuid = id;
     signature.post(`/app/work-orders/${props.order.ulid}/signature`, { forceFormData: true, onSuccess: () => signature.reset('signer_name', 'file', 'client_uuid') });
 }
+
+onMounted(() => {
+    void refreshOffline();
+});
 
 function confirmAction(): void {
     const action = confirm.value;
@@ -183,7 +304,11 @@ function confirmAction(): void {
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
             <p class="text-sm text-slate">{{ order.number }} · {{ order.status.replaceAll('_', ' ') }}</p>
-            <h1 class="text-2xl font-semibold text-ink">{{ order.title }}</h1>
+            <h1 class="text-2xl font-semibold text-ink">{{ order.title }} <span v-if="pendingHere > 0" class="text-sm font-semibold text-amber-800">Pending sync {{ pendingHere }}</span></h1>
+            <p v-if="deviceMessage" class="mt-2 text-sm text-amber-800">{{ deviceMessage }}</p>
+            <ul v-if="pendingItems.length > 0" class="mt-2 space-y-1 text-sm text-amber-800">
+                <li v-for="item in pendingItems" :key="item.client_uuid">{{ item.type }} · Pending sync</li>
+            </ul>
             <p class="mt-1 text-sm text-slate">{{ order.customer }} · {{ order.location }} · {{ order.type }} · {{ order.priority }}</p>
         </div>
         <Link v-if="abilities.update" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>

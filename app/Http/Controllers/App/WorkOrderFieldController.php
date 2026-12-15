@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\App;
 
 use App\Enums\WorkOrderStatus;
+use App\Http\Controllers\App\Concerns\RespondsForFieldSync;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\WorkOrderChecklistRequest;
 use App\Http\Requests\App\WorkOrderFileRequest;
@@ -25,6 +26,7 @@ use App\Services\Operations\FieldEntryWriter;
 use App\Services\Operations\WorkOrderFactory;
 use App\Services\SettingsResolver;
 use App\Support\Audit\AuditLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -34,23 +36,24 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class WorkOrderFieldController extends Controller
 {
-    public function answer(WorkOrderChecklistRequest $request, WorkOrder $workOrder, WorkOrderChecklistItem $item, FieldEntryWriter $writer): RedirectResponse
+    use RespondsForFieldSync;
+
+    public function answer(WorkOrderChecklistRequest $request, WorkOrder $workOrder, WorkOrderChecklistItem $item, FieldEntryWriter $writer): RedirectResponse|JsonResponse
     {
         $this->ownedItem($workOrder, $item);
         $number = $request->input('value_number');
-        $writer->answer(
+
+        return $this->syncResult($request, $workOrder, fn () => $writer->answer(
             $item,
             $request->string('value_text')->toString() ?: null,
             is_numeric($number) ? (string) $number : null,
             $request->has('value_check') ? $request->boolean('value_check') : null,
             $request->string('client_uuid')->toString() ?: null,
             $this->user($request),
-        );
-
-        return back()->with('success', 'Saved.');
+        ));
     }
 
-    public function labor(WorkOrderLaborRequest $request, WorkOrder $workOrder, FieldEntryWriter $writer): RedirectResponse
+    public function labor(WorkOrderLaborRequest $request, WorkOrder $workOrder, FieldEntryWriter $writer): RedirectResponse|JsonResponse
     {
         $technician = Technician::query()->where('ulid', $request->string('technician_ulid')->toString())->firstOrFail();
         $user = $this->user($request);
@@ -59,7 +62,7 @@ final class WorkOrderFieldController extends Controller
             throw ValidationException::withMessages(['technician_ulid' => 'Record time for yourself.']);
         }
 
-        $writer->labor(
+        return $this->syncResult($request, $workOrder, fn () => $writer->labor(
             $workOrder,
             $technician->id,
             $request->integer('minutes'),
@@ -67,15 +70,14 @@ final class WorkOrderFieldController extends Controller
             $request->boolean('billable'),
             $request->string('client_uuid')->toString() ?: null,
             $this->laborAdjustment($workOrder, $request->string('adjustment_ulid')->toString()),
-        );
-
-        return back()->with('success', 'Saved.');
+        ));
     }
 
-    public function material(WorkOrderMaterialRequest $request, WorkOrder $workOrder, FieldEntryWriter $writer): RedirectResponse
+    public function material(WorkOrderMaterialRequest $request, WorkOrder $workOrder, FieldEntryWriter $writer): RedirectResponse|JsonResponse
     {
         $price = $request->input('unit_price_cents');
-        $writer->material(
+
+        return $this->syncResult($request, $workOrder, fn () => $writer->material(
             $workOrder,
             $request->string('description')->toString(),
             $request->string('quantity')->toString(),
@@ -86,18 +88,17 @@ final class WorkOrderFieldController extends Controller
             $request->string('sku')->toString() ?: null,
             $request->string('client_uuid')->toString() ?: null,
             $this->materialAdjustment($workOrder, $request->string('adjustment_ulid')->toString()),
-        );
-
-        return back()->with('success', 'Saved.');
+        ));
     }
 
-    public function storeFile(WorkOrderFileRequest $request, WorkOrder $workOrder, EquipmentFileStore $store, SettingsResolver $settings, AuditLogger $audit): RedirectResponse
+    public function storeFile(WorkOrderFileRequest $request, WorkOrder $workOrder, EquipmentFileStore $store, SettingsResolver $settings, AuditLogger $audit): RedirectResponse|JsonResponse
     {
         $upload = $request->file('file');
         abort_unless($upload instanceof UploadedFile, 422);
         $item = $this->optionalItem($workOrder, $request->string('checklist_item_ulid')->toString());
         $company = $this->company($workOrder);
-        $this->keepFile(
+
+        return $this->syncResult($request, $workOrder, fn () => $this->keepFile(
             $workOrder,
             $upload,
             $request->string('kind')->toString(),
@@ -109,40 +110,41 @@ final class WorkOrderFieldController extends Controller
             false,
             $this->user($request),
             $audit,
-        );
-
-        return back()->with('success', 'Saved.');
+        ));
     }
 
-    public function signature(WorkOrderSignatureRequest $request, WorkOrder $workOrder, EquipmentFileStore $store, SettingsResolver $settings, AuditLogger $audit): RedirectResponse
+    public function signature(WorkOrderSignatureRequest $request, WorkOrder $workOrder, EquipmentFileStore $store, SettingsResolver $settings, AuditLogger $audit): RedirectResponse|JsonResponse
     {
         $upload = $request->file('file');
         abort_unless($upload instanceof UploadedFile, 422);
         $item = $this->optionalItem($workOrder, $request->string('checklist_item_ulid')->toString());
         $company = $this->company($workOrder);
         $name = trim($request->string('signer_name')->toString());
-        $this->keepFile(
-            $workOrder,
-            $upload,
-            'signature',
-            $request->string('client_uuid')->toString() ?: null,
-            $name,
-            $item,
-            $store,
-            $settings->integer($company, 'work_orders.signature_max_bytes'),
-            true,
-            $this->user($request),
-            $audit,
-        );
 
-        if ($item instanceof WorkOrderChecklistItem) {
-            $item->signer_name = $name;
-            $item->setAttribute('signed_at', now());
-            $item->setAttribute('completed_at', now());
-            $item->save();
-        }
+        return $this->syncResult($request, $workOrder, function () use ($workOrder, $upload, $request, $name, $item, $store, $settings, $company, $audit): WorkOrderFile {
+            $file = $this->keepFile(
+                $workOrder,
+                $upload,
+                'signature',
+                $request->string('client_uuid')->toString() ?: null,
+                $name,
+                $item,
+                $store,
+                $settings->integer($company, 'work_orders.signature_max_bytes'),
+                true,
+                $this->user($request),
+                $audit,
+            );
 
-        return back()->with('success', 'Saved.');
+            if ($item instanceof WorkOrderChecklistItem) {
+                $item->signer_name = $name;
+                $item->setAttribute('signed_at', now());
+                $item->setAttribute('completed_at', now());
+                $item->save();
+            }
+
+            return $file;
+        });
     }
 
     public function showFile(WorkOrder $workOrder, WorkOrderFile $file, EquipmentFileStore $store): StreamedResponse

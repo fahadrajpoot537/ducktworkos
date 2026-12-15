@@ -11,7 +11,7 @@ import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import Switch from '@/Components/ui/Switch.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 
 type Item = { label: string; item_type: string; is_required: boolean; sort: number };
 type Template = {

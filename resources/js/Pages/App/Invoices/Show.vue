@@ -39,7 +39,7 @@ const editor = useForm({
         unit_price_cents: item.unit_price_cents,
     })),
 });
-const payment = useForm({ amount_cents: '', method: 'cash', reference: '' });
+const payment = useForm({ amount_cents: '', method: 'cash', reference: '', invoice: '' });
 const voidForm = useForm({ reason: '' });
 
 function money(cents: number): string {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\App;
 
 use App\Enums\WorkOrderStatus;
+use App\Http\Controllers\App\Concerns\RespondsForFieldSync;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\WorkOrderAssignRequest;
 use App\Http\Requests\App\WorkOrderCompleteRequest;
@@ -42,6 +43,7 @@ use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Pivot;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -53,6 +55,8 @@ use Inertia\Response;
 
 final class WorkOrderController extends Controller
 {
+    use RespondsForFieldSync;
+
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', WorkOrder::class);
@@ -485,17 +489,15 @@ final class WorkOrderController extends Controller
         return back()->with('success', 'Saved.');
     }
 
-    public function note(WorkOrderNoteRequest $request, WorkOrder $workOrder, FieldEntryWriter $writer): RedirectResponse
+    public function note(WorkOrderNoteRequest $request, WorkOrder $workOrder, FieldEntryWriter $writer): RedirectResponse|JsonResponse
     {
-        $writer->note(
+        return $this->syncResult($request, $workOrder, fn () => $writer->note(
             $workOrder,
             $this->user($request),
             $request->string('body')->toString(),
             $request->string('visibility')->toString(),
             $request->string('client_uuid')->toString() ?: null,
-        );
-
-        return back()->with('success', 'Saved.');
+        ));
     }
 
     /**

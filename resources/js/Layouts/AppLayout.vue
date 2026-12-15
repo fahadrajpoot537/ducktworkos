@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfflineStatus from '@/Components/OfflineStatus.vue';
 import Avatar from '@/Components/ui/Avatar.vue';
 import Drawer from '@/Components/ui/Drawer.vue';
 import Dropdown from '@/Components/ui/Dropdown.vue';
@@ -8,9 +9,26 @@ import { applyFavicon } from '@/favicon';
 import { notices } from '@/notices';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
+import { prepareLogout, startOffline } from '@/offline/register';
 import { computed, ref, watch } from 'vue';
 
 const page = usePage();
+
+watch(() => {
+    const user = page.props.auth.user;
+
+    return user?.company_ulid ? `${user.ulid}:${user.company_ulid}` : '';
+}, (value) => {
+    if (value === '') {
+        return;
+    }
+
+    const [ulid, company] = value.split(':');
+
+    if (ulid && company) {
+        startOffline(ulid, company);
+    }
+}, { immediate: true });
 const logoBroken = ref(false);
 
 watch(() => page.props.branding.logo_url, () => {
@@ -69,8 +87,10 @@ function itemCurrent(href: string, route: string): boolean {
     return page.url.startsWith(href) && (href !== '/app' || page.url === '/app');
 }
 
-function logout(): void {
-    router.post('/logout');
+async function logout(): Promise<void> {
+    if (await prepareLogout()) {
+        router.post('/logout');
+    }
 }
 
 type SearchHit = { type: string; label: string; detail: string; href: string };
@@ -244,6 +264,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
                         </ul>
                     </div>
                     <div class="ml-auto flex items-center gap-3">
+                        <OfflineStatus />
                         <span class="hidden text-sm font-semibold text-brand sm:inline">{{ page.props.auth.user?.name }}</span>
                         <Dropdown>
                             <template #trigger>

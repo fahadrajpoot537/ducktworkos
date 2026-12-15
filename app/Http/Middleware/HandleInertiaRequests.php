@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Models\Company;
 use App\Models\User;
 use App\Services\BrandingService;
+use App\Services\SettingsResolver;
 use App\Support\Authorization\PermissionCache;
 use App\Support\Billing\BillingSuspensionAccess;
 use App\Support\Impersonation\ImpersonationManager;
@@ -125,6 +126,24 @@ class HandleInertiaRequests extends Middleware
             ],
             'subscription_lock' => $lock,
             'subscription_warning' => $warning,
+            'field_limits' => $this->fieldLimits($request, $company),
+        ];
+    }
+
+    /**
+     * @return array{photo_max_bytes: int, signature_max_bytes: int}|null
+     */
+    private function fieldLimits(Request $request, ?Company $company): ?array
+    {
+        if (! $company instanceof Company || $request->route()?->getName() !== 'app.work-orders.show') {
+            return null;
+        }
+
+        $settings = app(SettingsResolver::class);
+
+        return [
+            'photo_max_bytes' => $settings->integer($company, 'equipment.files.max_bytes'),
+            'signature_max_bytes' => $settings->integer($company, 'work_orders.signature_max_bytes'),
         ];
     }
 }

@@ -7,6 +7,7 @@ export default { layout: AppLayout };
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
+import { pendingFor } from '@/offline/register';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -30,7 +31,7 @@ const can = computed(() => usePage().props.auth.can);
                 <li v-for="job in today" :key="job.ulid" class="rounded-xl bg-white p-4 ring-1 ring-line">
                     <Link class="font-semibold text-brand" :href="`/app/work-orders/${job.ulid}`">{{ job.number }}</Link>
                     <p>{{ job.title }}</p>
-                    <p class="text-sm text-slate">{{ job.customer }} · {{ job.status.replaceAll('_', ' ') }}</p>
+                    <p class="text-sm text-slate">{{ job.customer }} · {{ job.status.replaceAll('_', ' ') }} <span v-if="pendingFor(job.ulid) > 0" class="font-semibold text-amber-800">Pending sync</span></p>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <form v-if="can.includes('work-orders.start') && job.status !== 'in_progress' && job.status !== 'completed'" @submit.prevent="router.post(`/app/work-orders/${job.ulid}/start`)"><Button type="submit">Start</Button></form>
                         <form v-if="can.includes('work-orders.complete') && job.status === 'in_progress'" @submit.prevent="router.post(`/app/work-orders/${job.ulid}/complete`, { completion_summary: 'Finished from my day.', failure_found: false, recommended_next_action: 'close' })"><Button type="submit">Complete</Button></form>
