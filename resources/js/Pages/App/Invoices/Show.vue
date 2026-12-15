@@ -117,6 +117,7 @@ function voidInvoice(): void {
             <Input id="amount_cents" v-model="payment.amount_cents" type="number" label="Amount (cents)" :error="payment.errors.amount_cents" />
             <Input id="method" v-model="payment.method" label="Method" :error="payment.errors.method" />
             <Input id="reference" v-model="payment.reference" label="Reference" :error="payment.errors.reference" />
+            <p v-if="payment.errors.invoice" class="text-sm text-red-700 sm:col-span-3">{{ payment.errors.invoice }}</p>
             <div class="sm:col-span-3"><Button type="submit" :disabled="payment.processing">Record payment</Button></div>
         </form>
         <ul v-if="invoice.payments.length > 0" class="text-sm">

@@ -77,6 +77,7 @@ final class DispatchController extends Controller
         return Inertia::render('App/Dispatch/Index', [
             'view' => $view,
             'date' => $day->toDateString(),
+            'timezone' => $company->timezone,
             'technicians' => $technicians->map(function (Technician $technician) use ($timeOff, $rules): array {
                 return [
                     'ulid' => $technician->ulid,

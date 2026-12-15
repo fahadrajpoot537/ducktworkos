@@ -32,4 +32,14 @@ final class DispatchMoveRequest extends FormRequest
             'scheduled_end_at' => ['required', 'date', 'after:scheduled_start_at'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'technician_ulid.exists' => 'Choose an active technician.',
+        ];
+    }
 }

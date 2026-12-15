@@ -26,6 +26,7 @@ type Job = {
 const props = defineProps<{
     view: 'day' | 'week';
     date: string;
+    timezone: string;
     technicians: { ulid: string; name: string; time_off: { starts_at: string; ends_at: string }[]; hours: { weekday: number; start: string; end: string }[] }[];
     jobs: Job[];
     unassigned: { ulid: string; number: string; title: string; status: string }[];
@@ -39,15 +40,44 @@ const assignTech = ref('');
 const assignStart = ref('');
 const assignEnd = ref('');
 const hours = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+function shiftDate(iso: string, daysToAdd: number): string {
+    const [year, month, day] = iso.split('-').map(Number);
+    const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
+    utc.setUTCDate(utc.getUTCDate() + daysToAdd);
+
+    return utc.toISOString().slice(0, 10);
+}
+
+function companyDate(value: string): string {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: props.timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date(value));
+    const year = parts.find((part) => part.type === 'year')?.value ?? '0000';
+    const month = parts.find((part) => part.type === 'month')?.value ?? '01';
+    const day = parts.find((part) => part.type === 'day')?.value ?? '01';
+
+    return `${year}-${month}-${day}`;
+}
+
+function companyHour(value: string): number {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: props.timezone,
+        hour: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(new Date(value));
+
+    return Number(parts.find((part) => part.type === 'hour')?.value ?? '0');
+}
+
 const days = computed(() => {
-    const start = new Date(`${props.date}T00:00:00`);
-    const monday = new Date(start);
-    monday.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-    return Array.from({ length: 7 }, (_, index) => {
-        const day = new Date(monday);
-        day.setDate(monday.getDate() + index);
-        return day.toISOString().slice(0, 10);
-    });
+    const [year, month, day] = props.date.split('-').map(Number);
+    const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
+    const monday = shiftDate(props.date, -((utc.getUTCDay() + 6) % 7));
+
+    return Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
 });
 
 function jobsFor(tech: string, slot: string | number): Job[] {
@@ -56,9 +86,9 @@ function jobsFor(tech: string, slot: string | number): Job[] {
             return false;
         }
         if (props.view === 'week') {
-            return job.scheduled_start_at.slice(0, 10) === slot;
+            return companyDate(job.scheduled_start_at) === slot;
         }
-        return new Date(job.scheduled_start_at).getHours() === Number(slot);
+        return companyHour(job.scheduled_start_at) === Number(slot);
     });
 }
 
@@ -102,7 +132,7 @@ function move(ulid: string, technician: string, start: string, end: string): voi
         },
         onError: (errors) => {
             jobs.value = previous;
-            error.value = errors.technician || errors.scheduled_start_at || 'That change was not saved.';
+            error.value = errors.technician || errors.technician_ulid || errors.scheduled_start_at || 'That change was not saved.';
         },
     });
 }
