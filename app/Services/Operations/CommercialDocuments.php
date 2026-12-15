@@ -343,8 +343,12 @@ final class CommercialDocuments
         return DB::transaction(function () use ($invoice, $amountCents, $method, $reference, $actor): ServiceInvoice {
             $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
 
-            if (! $locked instanceof ServiceInvoice || $locked->status === ServiceInvoiceStatus::Void) {
-                throw ValidationException::withMessages(['invoice' => 'This invoice cannot take a payment.']);
+            if (! $locked instanceof ServiceInvoice || in_array($locked->status, [ServiceInvoiceStatus::Draft, ServiceInvoiceStatus::Void], true)) {
+                throw ValidationException::withMessages(['invoice' => 'Send the invoice before recording a payment.']);
+            }
+
+            if ($locked->issued_at === null) {
+                $locked->setAttribute('issued_at', now());
             }
 
             if ($locked->amount_paid_cents + $amountCents > $locked->total_cents) {

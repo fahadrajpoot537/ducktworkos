@@ -96,6 +96,13 @@ it('invoices a completed job in cents, then sends, pays, and prints through the 
         ->and($invoice->tax_cents)->toBe(41)
         ->and($invoice->total_cents)->toBe(541);
 
+    $this->actingAs($admin)->post('/app/invoices/'.$invoice->ulid.'/payments', [
+        'amount_cents' => 100,
+        'method' => 'cash',
+    ])->assertSessionHasErrors(['invoice' => 'Send the invoice before recording a payment.']);
+    $invoice->refresh();
+    expect($invoice->status->value)->toBe('draft')->and($invoice->amount_paid_cents)->toBe(0);
+
     $this->actingAs($admin)->post('/app/invoices/'.$invoice->ulid.'/send')->assertRedirect();
     $invoice->refresh();
     Mail::assertQueued(ServiceInvoiceMail::class);
@@ -114,7 +121,19 @@ it('invoices a completed job in cents, then sends, pays, and prints through the 
         'reference' => '1001',
     ])->assertRedirect();
     $invoice->refresh();
-    expect($invoice->status->value)->toBe('partially_paid')->and($invoice->amount_paid_cents)->toBe(200);
+    expect($invoice->status->value)->toBe('partially_paid')
+        ->and($invoice->amount_paid_cents)->toBe(200)
+        ->and($invoice->issued_at)->not->toBeNull();
+
+    $this->actingAs($admin)->post('/app/invoices/'.$invoice->ulid.'/payments', [
+        'amount_cents' => 341,
+        'method' => 'card',
+        'reference' => 'final',
+    ])->assertRedirect();
+    $invoice->refresh();
+    expect($invoice->status->value)->toBe('paid')
+        ->and($invoice->amount_paid_cents)->toBe(541)
+        ->and($invoice->issued_at)->not->toBeNull();
 
     $download = $this->actingAs($admin)->get('/app/invoices/'.$invoice->ulid.'/pdf');
     $download->assertOk();
@@ -211,6 +230,11 @@ it('keeps invoice actions inside each role and blocks a locked subscription', fu
     $this->actingAs($accountant)->post('/app/invoices/'.$invoice->ulid.'/void', ['reason' => 'Duplicate bill'])->assertRedirect();
     expect($invoice->fresh()?->status->value)->toBe('void')
         ->and($invoice->fresh()?->void_reason)->toBe('Duplicate bill');
+    $this->actingAs($accountant)->post('/app/invoices/'.$invoice->ulid.'/payments', [
+        'amount_cents' => 1,
+        'method' => 'cash',
+    ])->assertSessionHasErrors(['invoice' => 'Send the invoice before recording a payment.']);
+    expect($invoice->fresh()?->status->value)->toBe('void');
 
     Route::middleware(['web', 'auth', 'verified', 'active', 'tenant'])->post('/app/_invoice-boom', function (): void {
         throw new RuntimeException('SQLSTATE[HY000] select * from service_invoices');
