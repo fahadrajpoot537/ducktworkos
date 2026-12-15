@@ -64,7 +64,15 @@ Plans and `platform_settings` are global. A company subscription stores a price,
 
 Billable seats are active rows in `technicians`. The count is cached at `company:{ulid}:seats` and forgotten when a technician changes. Creating or activating a technician locks the subscription row, counts active technicians, and rejects the write when `seat_limit` or the snapshotted max is already full. `past_due` and `grace` keep the workspace usable. A subscription suspension sets `companies.suspension_reason` to `billing`. That owner can still open the billing page and sign out. A Super Admin suspension sets `manual`, and billing changes do not clear it. `EnsureAccountIsActive` returns 403 for every other workspace route. A canceled subscription returns to `active` or `trialing` only through `reactivate`.
 
-`subscriptions:advance` and `billing:generate` are scheduled, chunked, and safe to run twice. Invoices are keyed by company and period. `BillingGateway` is bound to `ManualGateway`. There is no card processor in this milestone.
+`subscriptions:advance` and `billing:generate` are scheduled, chunked, and safe to run twice. Invoices are keyed by company and period. `BillingGateway` is bound to `ManualGateway`. There is no card processor.
+
+## Field work, agreements, and projects
+
+Jobs, quotes, service invoices, and agreements go through `app/Services/Operations`. `WorkOrderStateMachine` is the only path between job statuses. Quote expiry and invoice payment status are computed in `CommercialDocuments`. Agreement visits, renewal, and missed visits are computed in `AgreementWorkflow`. Projects, estimate versions, change orders, deposits, and progress invoices are in `ProjectController`. Money is integer cents. A progress invoice cannot exceed the baseline plus approved change orders.
+
+A missing record can be thrown by route binding before the Inertia middleware shares page data. `RenderInertiaErrors` shares the signed-in user before it renders `Errors/Show`, so the shell does not crash. A route with no session gets a guest shell instead of a 500.
+
+The service worker caches the app shell plus My day and a job the technician already opened. Other pages are not cached. Offline writes replay with `client_uuid` and are stored once.
 
 Registration starts a trial from the plan named by `platform_settings.billing.default_plan_slug`. Trial length and grace days come from that plan row. Skill suggestions are copied from `skill_suggestions` when the company is provisioned. Equipment types and refrigerants are copied from `equipment_type_suggestions` and `refrigerant_type_suggestions` the same way. `TechnicianAvailabilityService::isAvailable()` is the check later dispatch can call.
 

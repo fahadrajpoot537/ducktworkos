@@ -1,6 +1,6 @@
 # Ductworkos
 
-Ductworkos is multi-tenant software for HVAC companies. Each company is a tenant. Inside a company the records run Customer, then Location, then Equipment, then an append-only service history. Jobs, scheduling, agreements, card payments, QuickBooks, and offline mobile use are not in this codebase.
+Ductworkos is multi-tenant software for HVAC companies. Each company is a tenant. Inside a company the records run Customer, then Location, then Equipment, then an append-only service history. The same company runs jobs, dispatch, quotes, service invoices, agreements, and projects. Card payments and QuickBooks are not in this codebase. A technician can keep working on a job that was already opened on that device.
 
 ## Setup
 
@@ -156,6 +156,82 @@ Warranty status is `active`, `expiring_soon`, `expired`, or `none`, computed in 
 
 Replacement flags are `none`, `watch`, or `recommended`. The rules are age at or past the type's life, age at or past the watch percent, repeated failures in the window, and a phased-out refrigerant. The highest rule wins. A dismissal stores a reason, an until-date, and a signature of the current reasons. The dismissal clears when the reasons change. `equipment:refresh-flags` recomputes flags nightly and is safe to run twice.
 
+### Milestone 4: jobs, quotes, invoices, and agreements
+
+A job starts `pending`. Assigning a technician makes it `assigned`. Start makes it `in_progress`. Hold, resume, complete, cancel, and reopen go through `WorkOrderStateMachine`. A required checklist item blocks completion. Notes are append-only. Labor, materials, files, and the signature are stored on the job. An offline save uses a `client_uuid` and is stored once.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> assigned
+    pending --> on_hold
+    pending --> canceled
+    assigned --> in_progress
+    assigned --> on_hold
+    assigned --> canceled
+    in_progress --> completed
+    in_progress --> on_hold
+    in_progress --> canceled
+    on_hold --> pending
+    on_hold --> assigned
+    on_hold --> in_progress
+    on_hold --> canceled
+    completed --> in_progress: reopen
+```
+
+A quote is `draft` until it is sent. Sending creates a public token. Resending creates a new token and the old link stops working. The customer can accept or decline while logged out. A sent quote past its date becomes `expired` everywhere, including the public page. `quotes:expire` is safe to run twice. Convert to a job happens once. A quote can be edited only while it is a draft. Duplicate makes a new draft.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> sent
+    sent --> accepted
+    sent --> declined
+    sent --> expired
+    accepted --> [*]
+    declined --> [*]
+    expired --> [*]
+```
+
+A service invoice is `draft` until it is sent. The same PDF is attached on a resend. Payments move it to `partially_paid` and then `paid`. Reversing a payment recomputes the status in one place and writes an audit row. Void needs a reason. Overdue is a badge from `due_at`. The stored status stays `sent`. The PDF requires a signed-in user. A direct `/storage/invoices/...` URL is 404.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> sent
+    sent --> partially_paid
+    sent --> paid
+    sent --> void
+    partially_paid --> paid
+    partially_paid --> sent: reverse
+    paid --> partially_paid: reverse
+    paid --> sent: reverse
+```
+
+An agreement is edited, including its units, only while it is a draft. Activate makes it `active`. `expiring` and `expired` are computed from the end date. Mark lost from a draft cancels it. Renew needs a reason, marks the old agreement `renewed`, and opens a new active agreement. Visits become work orders once. A visit past the grace period is marked missed once.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> active
+    draft --> canceled
+    active --> expiring
+    active --> expired
+    active --> canceled
+    active --> renewed
+    expiring --> expired
+    expiring --> canceled
+    expiring --> renewed
+    expired --> canceled
+    expired --> renewed
+```
+
+### Milestone 5: projects and cost
+
+A completed job or a recommended unit converts to a project once. A second attempt links to the existing project. An estimate can be revised. Approving a version locks it. The next line opens a new draft version. The approved baseline does not change.
+
+A change order is an adjustment. Approving it changes the current budget and leaves the baseline alone. A deposit is credited on the next progress invoice. The invoice cannot bill more than the baseline plus approved change orders. Exactly the over-budget percent is not over. One cent past it sends one email. A later cost does not send a second email. Jobs losing money uses billed revenue when a non-void invoice exists, otherwise the current budget.
+
 ## Workflows
 
 ### A new company through the first invoice
@@ -197,6 +273,43 @@ The nightly command, and the refresher after a relevant write, compare the unit 
 3. Recording the payment moves it back to `active`.
 4. A Super Admin suspension uses reason `manual`. Billing payments do not clear that. The Super Admin reactivates it.
 
+### A job through a paid invoice
+
+1. Create the job, assign a technician, and set the visit window.
+2. The technician starts it, fills the checklist, adds time and materials, a photo, and a signature, then completes it.
+3. Create a service invoice from that job and send it. The customer receives the PDF.
+4. Record a partial payment, reverse it if the amount was wrong, then record the balance. The status becomes `paid`.
+5. Void is a separate action and needs a reason. It is not how a wrong payment is fixed.
+
+### A technician's day, including offline
+
+1. Sign in and open My day. The assigned jobs for today are listed.
+2. Open a job while online so the page is cached.
+3. If the network drops, a note, checklist answer, labor line, photo, or signature says it was saved on the device.
+4. When the browser is online again, that change is posted once. Reloading does not create a second copy.
+
+### An agreement from signing to renewal
+
+1. Pick the customer, the template, the units, the dates, and the price. Create the draft.
+2. Activate it. The nightly command creates the visit's work order when it is due.
+3. A visit that is not done after the grace period is marked missed once.
+4. Renewal reminders go out at the configured offsets, once each.
+5. Renew with a reason. The old agreement is `renewed`. The new one is `active`.
+
+### A deficiency through a project to a progress invoice
+
+1. Complete a job, or open a unit whose flag is Recommended.
+2. Convert it to a project. The second click does not create another project.
+3. Approve the estimate. That locks the baseline.
+4. Approve a change order if the scope grows. The baseline stays put. The current budget moves.
+5. Record a deposit, then a progress invoice. The deposit is credited. The invoice cannot exceed the approved budget.
+
+### A unit through a replacement proposal
+
+1. The flag refresher sets `watch` or `recommended`.
+2. A person with `equipment.dismiss-flag` can snooze it with a reason and a date.
+3. Convert a recommended unit to a project. That project is the replacement proposal.
+
 ## Permissions
 
 Admin has every permission below. The other roles have the marked cells.
@@ -234,20 +347,56 @@ Project permissions:
 | project-invoices.create / send | yes | | | yes |
 | profitability.view | yes | | | yes |
 
+Job, quote, invoice, and agreement permissions:
+
+| Permission | Dispatcher | Technician | Accountant |
+| --- | --- | --- | --- |
+| work-orders.view / view-all / create / update / assign / start / complete | yes | view, start, complete | view and view-all |
+| work-orders.reopen / cancel | | | |
+| work-order-notes.add / entries / checklists.fill | yes, and manage | add and fill | |
+| quotes.view / create / send / manage | yes | | view |
+| service-invoices.view / create / send / record-payment | yes | | yes, and void |
+| dispatch.view / manage | yes | | |
+| agreements.view / create / update | yes | | view |
+| agreements.activate / cancel / renew | | | |
+
+Admin has every cell. Technician does not see every job, only the ones assigned to that person, unless a later role edit grants `work-orders.view-all`.
+
 ## Settings, schedule, and jobs
+
+`SettingsResolver` reads a company override, then the platform default, then the code fallback in `SettingCatalog`. Company settings live in `company_settings`. Platform defaults live in `platform_settings`.
 
 | Key | Default |
 | --- | --- |
-| `billing.default_plan_slug` | Plan used at registration |
-| `support.email` | `sales@ductworkos.com` |
+| `work_orders.tax_rate_bps` | `0` |
+| `work_orders.invoice_due_days` | `14` |
+| `work_orders.availability_policy` | `warn` (`warn` or `block`) |
+| `work_orders.default_labor_rate_cents` | `9500` |
+| `work_orders.signature_max_bytes` | `1048576` |
+| `work_orders.note_visibility` | `internal,customer` |
+| `work_orders.notifications` | job scheduled, job assigned, invoice sent, and quote sent are on |
+| `technician.can_edit_equipment` | `false` |
 | `equipment.warranty_expiring_days` | `60` |
-| `equipment.replacement.watch_age_percent` | `80` |
 | `equipment.files.max_bytes` | `10485760` |
 | `equipment.files.max_per_unit` | `20` |
-| `equipment.files.allowed` | `jpg,png,webp,gif,bmp,tiff,heic,heif,avif,pdf,txt,csv,doc,docx,xls,xlsx,ppt,pptx` |
 | `equipment.files.retention_days` | `30` |
+| `equipment.files.allowed` | jpg, png, webp, gif, bmp, tiff, heic, heif, avif, pdf, txt, csv, doc, docx, xls, xlsx, ppt, pptx |
+| `agreements.lead_days` | `14` |
+| `agreements.visit_window_days` | `7` |
+| `agreements.missed_grace_days` | `2` |
+| `agreements.reminder_offsets` | `90, 60, 30` |
+| `agreements.renewal_buckets` | `30, 60, 90` |
+| `agreements.usage_warn_percent` | `80` |
+| `agreements.reminders_enabled` | `true` |
+| `agreements.reminder_intro` | `Your service agreement is coming up for renewal.` |
+| `projects.over_budget_threshold_percent` | `10` |
+| `projects.default_markup_bps` | `2000` |
+| `projects.retainage_bps` | `0` |
+| `projects.default_contingency_bps` | `0` |
+| `projects.cost_categories` | `labor,material,subcontract,equipment,other` |
+| `projects.over_budget_notify` | `true` |
 
-A company can override the warranty window with company setting `equipment.warranty_expiring_days` shaped as `{ "days": 60 }`.
+A company can override the warranty window with company setting `equipment.warranty_expiring_days` shaped as `{ "days": 60 }`. Platform keys that are not in the catalog, such as `billing.default_plan_slug`, `support.email`, and `equipment.replacement.watch_age_percent` (default 80), are read from `platform_settings` directly.
 
 | Command | When | What it does |
 | --- | --- | --- |
@@ -257,6 +406,7 @@ A company can override the warranty window with company setting `equipment.warra
 | `equipment:purge-files` | Daily 03:40 | Deletes files past the retention setting |
 | `agreements:generate-work-orders` | Daily 04:10 | Creates one work order per due visit and marks a visit missed once the grace period has passed. Running it twice does not create a second work order. |
 | `agreements:send-reminders` | Daily 04:25 | Sends each renewal reminder once. The unique key is the agreement and the day offset. |
+| `quotes:expire` | Daily 04:40 | Marks sent quotes past their date as expired. A second run changes nothing. |
 | `locations:encrypt-access-notes` | Manual, once | Encrypts leftover plaintext access notes |
 
 | Job or mail | When |
@@ -310,11 +460,51 @@ Milestone 2: plans, subscription state machine, seat limits, invoices, manual pa
 
 Milestone 3: customers and contacts, locations, equipment actions, catalogs, QR and scan, private files, warranty, replacement flags, and append-only history. Main code: `app/Services/Equipment`, `app/Services/Files`, `app/Http/Controllers/App`, `resources/js/Pages/App/Equipment`, `resources/js/Pages/App/Scan`. Tests: `tests/Feature/Equipment` and `tests/Unit/Equipment`.
 
+Milestone 4: jobs and the state machine, dispatch, my day, checklists, notes, labor, materials, files, signatures, offline replay, quotes and the public accept page, service invoices and payment reversal, agreement templates, agreements, renewals, and health. Main code: `app/Services/Operations`, `app/Http/Controllers/App/WorkOrderController.php`, `QuoteController.php`, `ServiceInvoiceController.php`, `AgreementController.php`, `resources/js/offline`. Tests: `tests/Feature/Operations`, `tests/e2e/flows.spec.ts`.
+
+Milestone 5: projects, estimate versions, phases and milestones, cost entries, change orders, deposits, progress invoices, the over-budget email, and jobs losing money. Main code: `app/Http/Controllers/App/ProjectController.php`, `resources/js/Pages/App/Projects`. Tests: `tests/Feature/Operations/FieldOperationsTest.php` and the project section of `tests/e2e/flows.spec.ts`.
+
+| Proposal piece | Where it lives | Test |
+| --- | --- | --- |
+| Company registration and verification | `app/Actions/Auth`, `QueuedVerifyEmail` | `tests/Feature/Auth/RegistrationTest.php` |
+| Invitations and password reset | `InvitationMail`, `ResetUserPassword` | `tests/Feature/Auth`, `tests/e2e/flows.spec.ts` |
+| Roles and policies | `PermissionRegistry`, `app/Policies` | `tests/Feature/Operations/FunctionalMatrixTest.php` |
+| Tenant isolation | `ResolveTenant`, `CompanyScope` | `tests/Feature/Operations/CoverageGateTest.php` |
+| Plans, seats, billing lock | `app/Services/Billing`, `BillingSuspensionAccess` | `tests/Feature/Billing` |
+| Customers, locations, equipment | `app/Http/Controllers/App` | `tests/Feature/Equipment` |
+| QR, files, flags, history | `app/Services/Equipment`, `app/Services/Files` | `tests/Feature/Equipment` |
+| Jobs, dispatch, offline | `WorkOrderStateMachine`, `resources/js/offline` | `tests/Feature/Operations`, `tests/e2e/flows.spec.ts` |
+| Quotes and invoices | `CommercialDocuments` | `tests/Feature/Operations`, `tests/e2e/flows.spec.ts` |
+| Agreements | `AgreementWorkflow` | `tests/Feature/Operations/AgreementScreensTest.php` |
+| Projects and costing | `ProjectController` | `tests/Feature/Operations/FieldOperationsTest.php` |
+| Browser suite on a scratch database | `scripts/e2e.mjs` | `npm run test:e2e` |
+
 ## Known limits
 
-Tax rates and proration are not decided. Refrigerant amounts are stored in grams. File size, count, and types come from `platform_settings`. Whether technicians should get `equipment.update` is open. They do not have it now.
+Tax rates and proration are not decided. Refrigerant amounts are stored in grams. File size, count, and types come from settings. Technicians do not have `equipment.update`. They can edit a nameplate only when `technician.can_edit_equipment` is on. That is a business choice.
 
-Not built yet: agreement and project screens, QuickBooks, and card processing. The offline foundation is described under Offline and PWA. Full sync hardening is still ahead.
+Not built: QuickBooks and card processing. `BillingGateway` is `ManualGateway`. The offline queue covers notes, checklist answers, labor, materials, photos, and signatures on a job that was opened while online. It does not cache dispatch, quotes, invoices, or settings.
+
+## Open questions
+
+- Should a technician be able to edit the full unit record, or only the nameplate when the setting is on?
+- Is retainage withheld from the progress invoice, or only reported? The setting exists and defaults to 0.
+- Should a quote that expires while the customer still has the page open be blocked on submit, or only on the next load? Both the office page and the public page now show expired.
+- Who may reopen a completed job besides an admin? The permission exists and is not on the dispatcher, technician, or accountant defaults.
+
+## Deployment
+
+`scripts/deploy.sh` refuses to run when `APP_DEBUG=true`. It installs production PHP dependencies, builds the assets, runs `php artisan migrate --force`, links storage, caches config, routes, views, and events, and restarts the queue. It does not run `migrate:fresh`.
+
+Cron, every minute:
+
+```text
+* * * * * cd /var/www/unitledger && php artisan schedule:run >> /dev/null 2>&1
+```
+
+The queue worker examples are `scripts/unitledger-queue.supervisor.conf` and `scripts/unitledger-queue.service`. `/up` returns the plain text `ok` and does not load a CDN. HTTPS responses include HSTS. See [docs/security.md](docs/security.md).
+
+Click-by-click checks for each role are in [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
 
 ## Offline and PWA
 
@@ -345,3 +535,4 @@ Privacy: the queue is stored in IndexedDB under the user and company, and it doe
 - [Architecture](docs/architecture.md)
 - [Security](docs/security.md)
 - [Database](docs/database.md)
+- [Manual test checklist](docs/manual-test-checklist.md)

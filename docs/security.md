@@ -30,7 +30,8 @@ Impersonation signs in as a company's active admin, writes `impersonation.starte
 
 ## Other controls
 
-- Named rate limiters for login, registration, password reset, invitations, two-factor, uploads, the workspace, technician creates (`seats`), plan changes (`plan-change`), QR scans (`scan`), service events (`service-events`), and QR regeneration (`qr`). Login backoff starts at 60 seconds and doubles up to 15 minutes.
+- Named rate limiters for login, registration, password reset, invitations, two-factor, uploads, the workspace, technician creates (`seats`), plan changes (`plan-change`), QR scans (`scan`), service events (`service-events`), QR regeneration (`qr`), field sync (`field-sync`), public quotes (`quote-public`), and the mail test (`mail-test`). Login backoff starts at 60 seconds and doubles up to 15 minutes.
+- Quote links carry a random token. Resending replaces it. The public page does not require a company session. Invoice PDFs require a signed-in user. A file under `/storage/invoices/` is not a public download. `/up` returns plain text and does not load a script or stylesheet from another host.
 - Equipment files are sniffed with `finfo`, re-encoded with GD, stored under a random ULID name on the private equipment disk, and streamed with `nosniff` and `Cache-Control: private`. SVG, HTML, PHP, executables, double extensions, empty files, and damaged images are rejected. Location access notes are encrypted. QR images are SVG with `default-src 'none'; sandbox` and are shown with `<img>`, never `v-html`.
 - A failed write redirects back with "Nothing was saved." and an `ERR-` reference. The response does not include SQL, class names, or file paths. `APP_DEBUG=true` with `APP_ENV=production` writes a boot warning.
 - Nonce-based Content Security Policy, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, and Permissions-Policy. HSTS is sent on HTTPS.

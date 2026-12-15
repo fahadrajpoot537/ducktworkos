@@ -30,7 +30,7 @@ erDiagram
     users ||--o{ activity_log : causes
 ```
 
-`companies.status` is `active`, `suspended`, or `trial`. `companies.suspension_reason` is `billing` or `manual`, with `suspended_at`, and both are empty when the company is not suspended. `users.status` is `active` or `disabled`. `customers.type` is `residential` or `commercial`. `equipment.status` is `active`, `needs_service`, or `retired`. Customers, locations, equipment, users, and companies soft-delete.
+`companies.status` is `active`, `suspended`, or `trial`. `companies.suspension_reason` is `billing` or `manual`, with `suspended_at`, and both are empty when the company is not suspended. `users.status` is `active` or `disabled`. `customers.type` is `residential` or `commercial`. `equipment.status` is `active`, `inactive`, `needs_service`, `decommissioned`, `replaced`, or `retired`. Customers, locations, equipment, users, and companies soft-delete. Job status is `pending`, `assigned`, `in_progress`, `on_hold`, `completed`, or `canceled`. Service invoice status is `draft`, `sent`, `partially_paid`, `paid`, or `void`. Overdue is not stored. Quote status is `draft`, `sent`, `accepted`, `declined`, or `expired`. Agreement status is `draft`, `active`, `expiring`, `expired`, `canceled`, or `renewed`. Project status is `draft`, `estimating`, `proposed`, `approved`, `in_progress`, `on_hold`, `completed`, or `canceled`.
 
 Spatie permission tables are team-scoped with `company_id`. The activity log has `event`, `batch_uuid`, and `company_id`.
 
@@ -45,7 +45,7 @@ Spatie permission tables are team-scoped with `company_id`. The activity log has
 | `customers (company_id, name)`, `(company_id, email)`, `(company_id, type)` | Customer search, sort, and type filter |
 | `locations (company_id, customer_id)` and `(company_id, label)` | Locations on a customer page |
 | `equipment (company_id, location_id)`, `(company_id, serial_number)`, `(company_id, status)` | Equipment on a location, serial search |
-| `equipment.qr_token` unique | Later QR lookup. Scanning is not built yet |
+| `equipment.qr_token` unique | `/q/{token}` and `/app/scan` |
 | `company_settings (company_id, key)` unique | Settings read and write |
 | `subscriptions (company_id, status)` | Current subscription lookup |
 | `technicians (company_id, status)` and `(company_id, employee_code)` unique | Seat count and employee codes. Null codes do not collide |
@@ -96,3 +96,5 @@ where id = ?;
 Each subquery is a count filtered by `company_id`. The platform dashboard uses the same idea: one aggregate over `companies` with conditional sums, and the 30-day chart is a deferred grouped query rather than a loop.
 
 Milestone 3 adds `customer_contacts`, `equipment_types`, `refrigerant_types`, `equipment_files`, `equipment_service_events`, and `numbering_sequences`, plus suggestion tables for the two catalogs. New foreign keys use `restrict`. `equipment_service_events` has `BEFORE UPDATE` and `BEFORE DELETE` triggers that signal SQLSTATE `45000` on MySQL 8 and MariaDB 10.4, and `RAISE(ABORT)` on SQLite. Warranty counts use the company ULID cache key `company:{ulid}:dashboard-counts-v3`. File limits and the warranty window live in `platform_settings` (`equipment.files.*`, `equipment.warranty_expiring_days`, `equipment.replacement.watch_age_percent`). Rolling that migration back drops the append-only triggers, then `equipment_service_events`, `equipment_files`, `equipment`, `locations`, `customer_contacts`, `customers`, the two catalogs and their suggestion tables, and `numbering_sequences`.
+
+Jobs, checklists, labor, materials, quotes, and service invoices are in `2026_12_15_100000_create_field_service_tables`. Child rows use a composite foreign key that includes `company_id`. Agreements, visits, projects, estimates, phases, milestones, costs, change orders, and deposits are in `2026_12_15_110000_create_agreement_and_project_tables`. Money columns are integer cents. A second run of the visit generator does not insert a second work order because the source unique key on `work_orders` rejects it.
