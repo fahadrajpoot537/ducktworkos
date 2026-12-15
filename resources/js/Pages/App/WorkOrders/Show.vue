@@ -97,6 +97,7 @@ const note = useForm({ body: '', visibility: 'internal', client_uuid: '' });
 const checklist = useForm({ value_check: false, value_number: '', value_text: '', client_uuid: '' });
 const labor = useForm({ technician_ulid: mine.value, minutes: '', description: '', billable: true, client_uuid: '', adjustment_ulid: '' });
 const material = useForm({ description: '', sku: '', quantity: '1', unit_cost_cents: '', unit_price_cents: '', billable: true, taxable: false, client_uuid: '', adjustment_ulid: '' });
+const replacement = useForm({ unit_price_cents: 0 });
 const upload = useForm<{ file: File | null; kind: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, kind: 'photo', checklist_item_ulid: '', client_uuid: '' });
 const signature = useForm<{ file: File | null; signer_name: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, signer_name: '', checklist_item_ulid: '', client_uuid: '' });
 
@@ -233,7 +234,10 @@ function confirmAction(): void {
                     <Button v-if="abilities.return" type="button" @click="confirm = 'return'">Schedule return visit</Button>
                     <Button v-if="abilities.close" variant="ghost" type="button" @click="confirm = 'close'">Close</Button>
                     <Button type="button" disabled title="Projects are not available yet.">Convert to project</Button>
-                    <form v-if="abilities.quote" @submit.prevent="router.post('/app/quotes', { mode: 'replacement', work_order_ulid: order.ulid })"><Button type="submit">Quote replacement</Button></form>
+                    <form v-if="abilities.quote" class="flex flex-wrap items-end gap-2" @submit.prevent="replacement.transform((data) => ({ mode: 'replacement', work_order_ulid: order.ulid, unit_price_cents: Number(data.unit_price_cents) })).post('/app/quotes')">
+                        <Input id="replacement_price" v-model.number="replacement.unit_price_cents" type="number" label="Replacement price (cents)" :error="replacement.errors.unit_price_cents" />
+                        <Button type="submit" :disabled="replacement.processing">Quote replacement</Button>
+                    </form>
                 </div>
             </div>
         </div>

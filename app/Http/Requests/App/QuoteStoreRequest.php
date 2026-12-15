@@ -33,6 +33,7 @@ final class QuoteStoreRequest extends FormRequest
             'lines.*.description' => ['required_with:lines', 'string', 'max:255'],
             'lines.*.quantity' => ['required_with:lines', 'string', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/'],
             'lines.*.unit_price_cents' => ['required_with:lines', 'integer', 'min:0', 'max:100000000'],
+            'unit_price_cents' => ['exclude_unless:mode,replacement', 'nullable', 'integer', 'min:0', 'max:100000000'],
         ];
     }
 }

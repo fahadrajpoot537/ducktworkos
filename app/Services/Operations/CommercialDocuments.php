@@ -186,6 +186,10 @@ final class CommercialDocuments
                 throw ValidationException::withMessages(['status' => 'This quote cannot be sent.']);
             }
 
+            if ((int) $locked->total_cents < 1) {
+                throw ValidationException::withMessages(['quote' => 'Enter a price before sending this quote.']);
+            }
+
             $token = bin2hex(random_bytes(32));
             $locked->setAttribute('public_token_hash', hash('sha256', $token));
             $locked->setAttribute('public_token_expires_at', now()->addDays($this->quoteDays($locked)));

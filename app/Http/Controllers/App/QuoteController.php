@@ -14,6 +14,7 @@ use App\Mail\QuoteMail;
 use App\Models\Company;
 use App\Models\CompanyNotification;
 use App\Models\Customer;
+use App\Models\Equipment;
 use App\Models\Location;
 use App\Models\Quote;
 use App\Models\QuoteItem;
@@ -125,7 +126,8 @@ final class QuoteController extends Controller
             $quote = $this->documents->createStandaloneQuote($customer, $locationId, $lines, $until);
         } else {
             $order = WorkOrder::query()->where('ulid', $request->validated('work_order_ulid'))->firstOrFail();
-            $quote = $this->documents->createQuote($order, $this->linesFor($order, $mode), $until);
+            $price = $request->validated('unit_price_cents');
+            $quote = $this->documents->createQuote($order, $this->linesFor($order, $mode, is_numeric($price) ? (int) $price : 0), $until);
         }
 
         return redirect()->route('app.quotes.show', $quote)->with('success', 'Saved.');
@@ -288,16 +290,45 @@ final class QuoteController extends Controller
         return $location;
     }
 
+    private function replacementDescription(Equipment $unit): string
+    {
+        $parts = [];
+
+        foreach ([$unit->getAttribute('unit_tag'), $unit->manufacturer, $unit->model] as $part) {
+            if (is_string($part) && $part !== '') {
+                $parts[] = $part;
+            }
+        }
+
+        $tonnage = $unit->tonnage;
+
+        if (is_string($tonnage) && $tonnage !== '') {
+            $parts[] = $tonnage.' ton';
+        }
+
+        return $parts === [] ? 'Replacement unit' : implode(' ', $parts);
+    }
+
     /**
      * @return list<array{description: string, quantity: string, unit_price_cents: int}>
      */
-    private function linesFor(WorkOrder $order, string $mode): array
+    private function linesFor(WorkOrder $order, string $mode, int $price = 0): array
     {
         if ($mode === 'replacement') {
+            $unit = $order->equipment;
+
+            if (! $unit instanceof Equipment) {
+                $unit = $order->units()->first();
+            }
+
+            if (! $unit instanceof Equipment) {
+                throw ValidationException::withMessages(['work_order_ulid' => 'Add the unit to this job before quoting a replacement.']);
+            }
+
             return [[
-                'description' => 'Replacement for '.$order->title,
+                'description' => $this->replacementDescription($unit),
                 'quantity' => '1',
-                'unit_price_cents' => 0,
+                'unit_price_cents' => $price,
             ]];
         }
 

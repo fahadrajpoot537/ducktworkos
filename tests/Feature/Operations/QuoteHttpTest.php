@@ -8,8 +8,10 @@ use App\Enums\SubscriptionStatus;
 use App\Mail\QuoteMail;
 use App\Models\CompanyNotification;
 use App\Models\Customer;
+use App\Models\Equipment;
 use App\Models\Location;
 use App\Models\Quote;
+use App\Models\QuoteItem;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WorkOrder;
@@ -73,8 +75,9 @@ it('sends a quote through a single-use public link and turns an acceptance into 
     $this->actingAs($admin)->post('/app/quotes', [
         'mode' => 'replacement',
         'work_order_ulid' => $source->ulid,
-    ])->assertRedirect();
-    expect(Quote::query()->where('work_order_id', $source->id)->count())->toBe(1);
+        'unit_price_cents' => 1000,
+    ])->assertSessionHasErrors('work_order_ulid');
+    expect(Quote::query()->where('work_order_id', $source->id)->count())->toBe(0);
 
     $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', [
         'client_uuid' => (string) Str::uuid(),
@@ -257,4 +260,58 @@ it('replaces a quote link on a new send and keeps it on an identical retry', fun
     $stale->assertSee('The link may be out of date, or the record is not in this company.', false);
     $stale->assertDontSee($quote->number, false);
     $this->get('/quote/'.$second)->assertOk();
+});
+
+it('quotes a replacement from the unit and refuses to send a zero total', function () {
+    [$admin, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+    $customer = Customer::factory()->create(['email' => 'buyer@harbor.test']);
+    $location = Location::factory()->create(['customer_id' => $customer->id]);
+    $unit = Equipment::factory()->create([
+        'location_id' => $location->id,
+        'unit_tag' => 'RTU-2',
+        'manufacturer' => 'Trane',
+        'model' => 'YSC120',
+        'tonnage' => '10.0',
+    ]);
+    $type = WorkOrderType::query()->where('slug', 'replacement')->first();
+    $type = $type ?? WorkOrderType::query()->where('slug', 'installation')->firstOrFail();
+    $priority = WorkOrderPriority::query()->where('slug', 'normal')->firstOrFail();
+    $this->actingAs($admin)->post('/app/work-orders', [
+        'title' => 'Swap the rooftop unit',
+        'customer_ulid' => $customer->ulid,
+        'location_ulid' => $location->ulid,
+        'equipment_ulid' => $unit->ulid,
+        'type_ulid' => $type->ulid,
+        'priority_ulid' => $priority->ulid,
+    ])->assertRedirect();
+    $order = WorkOrder::query()->where('title', 'Swap the rooftop unit')->firstOrFail();
+
+    $this->actingAs($admin)->post('/app/quotes', [
+        'mode' => 'replacement',
+        'work_order_ulid' => $order->ulid,
+    ])->assertRedirect();
+    $free = Quote::query()->where('work_order_id', $order->id)->firstOrFail();
+    $line = QuoteItem::query()->where('quote_id', $free->id)->firstOrFail();
+    expect($line->description)->toBe('RTU-2 Trane YSC120 10.0 ton')
+        ->and((float) $line->quantity)->toBe(1.0)
+        ->and($line->unit_price_cents)->toBe(0)
+        ->and($free->total_cents)->toBe(0);
+
+    $this->actingAs($admin)->post('/app/quotes/'.$free->ulid.'/send', [
+        'client_uuid' => (string) Str::uuid(),
+    ])->assertSessionHasErrors(['quote' => 'Enter a price before sending this quote.']);
+    expect($free->fresh()?->status->value)->toBe('draft');
+
+    $this->actingAs($admin)->post('/app/quotes', [
+        'mode' => 'replacement',
+        'work_order_ulid' => $order->ulid,
+        'unit_price_cents' => 180000,
+    ])->assertRedirect();
+    $priced = Quote::query()->where('work_order_id', $order->id)->where('total_cents', '>', 0)->firstOrFail();
+    expect($priced->total_cents)->toBe(180000);
+    $this->actingAs($admin)->post('/app/quotes/'.$priced->ulid.'/send', [
+        'client_uuid' => (string) Str::uuid(),
+    ])->assertRedirect();
+    expect($priced->fresh()?->status->value)->toBe('sent');
 });
