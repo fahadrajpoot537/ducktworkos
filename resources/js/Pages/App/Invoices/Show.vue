@@ -6,6 +6,7 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
@@ -90,17 +91,6 @@ function statusLabel(status: string, overdue: boolean): string {
     return overdue ? 'overdue' : status.replaceAll('_', ' ');
 }
 
-function statusClass(status: string): string {
-    if (status === 'paid') {
-        return 'bg-brand text-white';
-    }
-
-    if (status === 'partially_paid') {
-        return 'bg-accent font-semibold text-brand';
-    }
-
-    return 'border border-brand/25 text-brand';
-}
 </script>
 
 <template>
@@ -201,7 +191,7 @@ function statusClass(status: string): string {
                                 <h2 class="text-sm font-bold text-brand">{{ invoice.number }}</h2>
                                 <p class="text-[11px] text-brand/60">{{ invoice.customer }}</p>
                             </div>
-                            <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold capitalize" :class="statusClass(invoice.status)">{{ invoice.status.replaceAll('_', ' ') }}</span>
+                            <StatusBadge :status="invoice.overdue ? 'overdue' : invoice.status" :label="statusLabel(invoice.status, invoice.overdue)" />
                         </div>
                         <div class="mt-4 grid grid-cols-3 gap-2">
                             <div class="rounded-lg bg-canvas px-2.5 py-2">

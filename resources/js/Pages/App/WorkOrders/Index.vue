@@ -6,9 +6,12 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import FilterBar from '@/Components/ui/FilterBar.vue';
 import Input from '@/Components/ui/Input.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import type { Paginated } from '@/types';
@@ -58,10 +61,6 @@ function apply(): void {
     });
 }
 
-function label(status: string): string {
-    return status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
 function when(value: string | null): string {
     if (value === null || value === '') {
         return 'Unscheduled';
@@ -85,11 +84,10 @@ function sort(column: string): void {
 
 <template>
     <Head title="Work orders" />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold text-ink">Work orders</h1>
+    <PageHeader title="Work orders">
         <Link v-if="can.includes('work-orders.create')" href="/app/work-orders/create"><Button>New job</Button></Link>
-    </div>
-    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
+    </PageHeader>
+    <FilterBar @submit="apply">
         <Input id="search" v-model="filters.search" label="Search" />
         <Select id="filter_status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses.map((status) => ({ value: status, label: status.replaceAll('_', ' ') }))]" />
         <Select id="filter_technician" v-model="filters.technician" label="Technician" :options="[{ value: '', label: 'Any technician' }, ...technicians.map((row) => ({ value: row.ulid, label: row.name }))]" />
@@ -99,7 +97,7 @@ function sort(column: string): void {
         <Input id="date_from" v-model="filters.date_from" type="date" label="From" />
         <Input id="date_to" v-model="filters.date_to" type="date" label="To" />
         <div class="sm:col-span-2 lg:col-span-4"><Button type="submit" :disabled="loading">{{ loading ? 'Loading…' : 'Apply filters' }}</Button></div>
-    </form>
+    </FilterBar>
     <SectionError class="mt-6">
         <div class="overflow-x-auto rounded-xl bg-white ring-1 ring-line">
             <table class="min-w-full text-sm">
@@ -117,7 +115,7 @@ function sort(column: string): void {
                         <td class="px-4 py-3"><Link class="font-semibold text-brand" :href="`/app/work-orders/${order.ulid}`">{{ order.number }}</Link></td>
                         <td class="px-4 py-3">{{ order.title }}<p class="text-slate">{{ order.type }} · {{ order.priority }}</p></td>
                         <td class="px-4 py-3">{{ order.customer }}</td>
-                        <td class="px-4 py-3">{{ label(order.status) }}</td>
+                        <td class="px-4 py-3"><StatusBadge :status="order.status" /></td>
                         <td class="px-4 py-3">{{ when(order.scheduled_start_at) }}</td>
                     </tr>
                     <tr v-if="orders.data.length === 0">

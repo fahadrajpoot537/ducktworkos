@@ -8,6 +8,8 @@ export default { layout: AppLayout };
 import Button from '@/Components/ui/Button.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
 import Input from '@/Components/ui/Input.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import type { Paginated } from '@/types';
@@ -50,9 +52,7 @@ const columns = [
 
 <template>
     <Head title="Technicians" />
-    <h1 class="text-2xl font-semibold text-[#0b1b4a]">Technicians</h1>
-    <span class="mt-1 block h-1 w-12 rounded-full bg-[#FCCA14]" />
-    <p class="mt-3 max-w-2xl text-sm text-slate-500">Add each person who goes out on jobs. An active technician uses one billable seat. Leave “Linked login” empty unless this person should sign in.</p>
+    <PageHeader title="Technicians" description="Add each person who goes out on jobs. An active technician uses one billable seat. Leave “Linked login” empty unless this person should sign in." />
     <form v-if="can.includes('technicians.create') || can.includes('technicians.manage')" class="mt-5 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 sm:p-5" @submit.prevent="form.post('/app/technicians')">
         <div class="mb-4 flex items-center justify-between">
             <h2 class="text-base font-semibold text-[#0b1b4a]">Add Technician</h2>
@@ -98,10 +98,7 @@ const columns = [
                 </span>
             </template>
             <template #cell-status="{ value }">
-                <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold capitalize" :class="value === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'">
-                    <span class="size-1.5 rounded-full" :class="value === 'active' ? 'bg-emerald-500' : 'bg-red-500'" />
-                    {{ value }}
-                </span>
+                <StatusBadge :status="String(value)" />
             </template>
             <template #actions="{ row }">
                 <Link :href="`/app/technicians/${String(row.ulid)}`" class="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Open technician">

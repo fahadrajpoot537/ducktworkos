@@ -5,8 +5,8 @@ export default { layout: AppLayout };
 </script>
 
 <script setup lang="ts">
-import Badge from '@/Components/ui/Badge.vue';
 import Button from '@/Components/ui/Button.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Tabs from '@/Components/ui/Tabs.vue';
@@ -47,13 +47,6 @@ function money(cents: number): string {
     return `$${Math.floor(cents / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
 }
 
-function tone(status: string): 'brand' | 'accent' | 'neutral' | 'danger' {
-    if (status === 'completed' || status === 'active') return 'brand';
-    if (status === 'missed' || status === 'canceled' || status === 'expired') return 'danger';
-    if (status === 'skipped' || status === 'expiring') return 'accent';
-    return 'neutral';
-}
-
 function warning(state: string): string {
     if (state === 'over') return 'Over the included amount';
     if (state === 'near') return 'Near the included amount';
@@ -67,7 +60,7 @@ function warning(state: string): string {
         <div>
             <p class="text-sm text-slate"><Link class="font-semibold text-brand" href="/app/agreements">Agreements</Link></p>
             <h1 class="text-2xl font-semibold text-ink">{{ agreement.number }}</h1>
-            <span class="mt-2 inline-flex"><Badge :tone="tone(agreement.status)">{{ agreement.status_label }}</Badge></span>
+            <span class="mt-2 inline-flex"><StatusBadge :status="agreement.status" :label="agreement.status_label" /></span>
         </div>
         <div class="flex flex-wrap gap-2">
             <Link v-if="can.includes('agreements.update') && agreement.status === 'draft'" :href="`${base}/edit`"><Button>Edit draft</Button></Link>
@@ -105,7 +98,7 @@ function warning(state: string): string {
                             <td class="px-4 py-3">{{ visit.due_date }}</td>
                             <td class="px-4 py-3">{{ visit.window }}</td>
                             <td class="px-4 py-3">{{ visit.unit }}</td>
-                            <td class="px-4 py-3"><Badge :tone="tone(visit.status)">{{ visit.status_label }}</Badge></td>
+                            <td class="px-4 py-3"><StatusBadge :status="visit.status" :label="visit.status_label" /></td>
                             <td class="px-4 py-3">
                                 <Link v-if="visit.work_order_ulid" class="font-semibold text-brand" :href="`/app/work-orders/${visit.work_order_ulid}`">{{ visit.work_order_number }}</Link>
                                 <Link v-if="visit.status === 'completed'" class="ml-3 font-semibold text-brand" :href="`${base}/visits/${visit.ulid}/completion`">Record</Link>

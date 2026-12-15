@@ -5,8 +5,10 @@ export default { layout: AppLayout };
 </script>
 
 <script setup lang="ts">
-import Badge from '@/Components/ui/Badge.vue';
 import Button from '@/Components/ui/Button.vue';
+import FilterBar from '@/Components/ui/FilterBar.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
 import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
@@ -49,14 +51,10 @@ function reset(): void {
 
 <template>
     <Head title="Projects" />
-    <div class="flex flex-wrap items-end justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-semibold text-ink">Projects</h1>
-            <span class="mt-1 block h-1 w-10 rounded-full bg-[#FCCA14]" />
-        </div>
+    <PageHeader title="Projects">
         <Link v-if="can.includes('projects.create')" href="/app/projects/create"><Button>New project</Button></Link>
-    </div>
-    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
+    </PageHeader>
+    <FilterBar @submit="apply">
         <Select id="project-status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses]" />
         <Select id="project-customer" v-model="filters.customer" label="Customer" :options="[{ value: '', label: 'Any customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
         <Input id="project-from" v-model="filters.date_from" type="date" label="From" />
@@ -65,7 +63,7 @@ function reset(): void {
             <Button type="submit" :disabled="loading">{{ loading ? 'Loading…' : 'Apply filters' }}</Button>
             <Button type="button" variant="ghost" :disabled="loading" @click="reset">Reset</Button>
         </div>
-    </form>
+    </FilterBar>
     <SectionError class="mt-6">
         <DataTable
             :columns="[{ key: 'number', label: 'Number', sort: true }, { key: 'title', label: 'Title', sort: true }, { key: 'customer', label: 'Customer' }, { key: 'status_label', label: 'Status', sort: true, sortKey: 'status' }, { key: 'estimated_total_cents', label: 'Estimate', sort: true }]"
@@ -83,7 +81,7 @@ function reset(): void {
                 <Link class="font-semibold text-brand" :href="`/app/projects/${String(row.ulid)}`">{{ row.number }}</Link>
             </template>
             <template #cell-status_label="{ row }">
-                <Badge>{{ row.status_label }}</Badge>
+                <StatusBadge :status="String(row.status)" :label="String(row.status_label)" />
             </template>
             <template #cell-estimated_total_cents="{ row }">
                 {{ money(Number(row.estimated_total_cents)) }}

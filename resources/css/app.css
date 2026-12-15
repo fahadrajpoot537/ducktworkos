@@ -124,6 +124,20 @@
     background: var(--brand-yellow);
 }
 
+@media print {
+    aside,
+    header,
+    #nprogress {
+        display: none !important;
+    }
+
+    body,
+    main {
+        background: #ffffff !important;
+        overflow: visible !important;
+    }
+}
+
 #nprogress .peg {
     position: absolute;
     right: 0;

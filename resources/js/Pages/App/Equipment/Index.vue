@@ -6,6 +6,7 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Badge from '@/Components/ui/Badge.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Breadcrumbs from '@/Components/ui/Breadcrumbs.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
 import Button from '@/Components/ui/Button.vue';
@@ -107,7 +108,7 @@ function apply(name: string, value: string): void {
             <p class="text-sm text-muted">{{ unit.customer }} · {{ unit.location }}</p>
             <div class="mt-2 flex gap-2">
                 <Badge>{{ unit.warranty.replaceAll('_', ' ') }}</Badge>
-                <Badge tone="accent">{{ unit.replacement_flag }}</Badge>
+                <StatusBadge :status="unit.replacement_flag" />
             </div>
             <p v-for="reason in unit.reasons" :key="reason" class="mt-1 text-sm text-muted">{{ reason }}</p>
         </li>

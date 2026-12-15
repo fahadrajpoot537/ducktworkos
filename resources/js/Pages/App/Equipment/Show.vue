@@ -6,6 +6,7 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Badge from '@/Components/ui/Badge.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Breadcrumbs from '@/Components/ui/Breadcrumbs.vue';
 import Button from '@/Components/ui/Button.vue';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog.vue';
@@ -124,7 +125,7 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
         <div class="flex flex-wrap gap-2">
             <Link v-if="can.includes('work-orders.create') && equipment.location.ulid" :href="`/app/work-orders/create?equipment=${equipment.ulid}`"><Button variant="ghost">New job</Button></Link>
             <Badge>{{ equipment.warranty.replaceAll('_', ' ') }}</Badge>
-            <Badge tone="accent">{{ equipment.replacement_flag }}</Badge>
+            <StatusBadge :status="equipment.replacement_flag" />
             <Link v-if="equipment.project" class="inline-flex h-9 items-center rounded-lg bg-brand px-3 text-xs font-semibold text-white" :href="`/app/projects/${equipment.project.ulid}`">Open {{ equipment.project.number }}</Link>
             <form v-else-if="equipment.replacement_flag === 'recommended' && can.includes('projects.create')" @submit.prevent="router.post(`/app/equipment/${equipment.ulid}/project`)"><Button type="submit">Convert to replacement proposal</Button></form>
         </div>

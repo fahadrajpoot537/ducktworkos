@@ -7,6 +7,8 @@ export default { layout: AppLayout };
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import type { Paginated } from '@/types';
@@ -39,13 +41,9 @@ const columns = [
 
 <template>
     <Head title="Customers" />
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-            <h1 class="text-2xl font-semibold text-[#0b1b4a]">Customers</h1>
-            <span class="mt-1 block h-1 w-12 rounded-full bg-[#FCCA14]" />
-        </div>
+    <PageHeader title="Customers">
         <Link v-if="can.includes('customers.create')" href="/app/customers/create" prefetch><Button class="w-full rounded-xl sm:w-auto">New customer</Button></Link>
-    </div>
+    </PageHeader>
     <div class="mt-5">
         <DataTable
             :columns="columns"
@@ -73,7 +71,7 @@ const columns = [
                 </span>
             </template>
             <template #cell-type="{ value }">
-                <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold capitalize" :class="value === 'commercial' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'">{{ value }}</span>
+                <StatusBadge :status="String(value)" />
             </template>
             <template #cell-phone="{ value }">
                 <span class="whitespace-nowrap">{{ value ?? '—' }}</span>
@@ -82,10 +80,7 @@ const columns = [
                 <span class="text-slate-600">{{ value }} {{ Number(value) === 1 ? 'location' : 'locations' }}</span>
             </template>
             <template #cell-status="{ value }">
-                <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold capitalize" :class="value === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'">
-                    <span class="size-1.5 rounded-full" :class="value === 'active' ? 'bg-emerald-500' : 'bg-slate-400'" />
-                    {{ value }}
-                </span>
+                <StatusBadge :status="String(value)" />
             </template>
             <template #actions="{ row }">
                 <Link v-if="filters.status !== 'archived'" :href="`/app/customers/${row.ulid}`" prefetch class="text-sm font-semibold text-brand">Open</Link>

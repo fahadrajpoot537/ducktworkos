@@ -6,8 +6,11 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import FilterBar from '@/Components/ui/FilterBar.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import type { Paginated } from '@/types';
@@ -36,15 +39,14 @@ function apply(): void {
 
 <template>
     <Head title="Quotes" />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold text-ink">Quotes</h1>
+    <PageHeader title="Quotes">
         <Link v-if="can.includes('quotes.create')" href="/app/quotes/create"><Button>New quote</Button></Link>
-    </div>
-    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2" @submit.prevent="apply">
+    </PageHeader>
+    <FilterBar @submit="apply">
         <Select id="filter_status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses.map((status) => ({ value: status, label: status }))]" />
         <Select id="filter_customer" v-model="filters.customer" label="Customer" :options="[{ value: '', label: 'Any customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
         <div><Button type="submit" :disabled="loading">{{ loading ? 'Loading…' : 'Apply filters' }}</Button></div>
-    </form>
+    </FilterBar>
     <SectionError class="mt-6">
         <div class="overflow-x-auto rounded-xl bg-white ring-1 ring-line">
             <table class="min-w-full text-sm">
@@ -61,7 +63,7 @@ function apply(): void {
                     <tr v-for="quote in quotes.data" :key="quote.ulid" class="border-t border-line">
                         <td class="px-4 py-3"><Link class="font-semibold text-brand" :href="`/app/quotes/${quote.ulid}`">{{ quote.number }}</Link></td>
                         <td class="px-4 py-3">{{ quote.customer }}</td>
-                        <td class="px-4 py-3">{{ quote.status }}</td>
+                        <td class="px-4 py-3"><StatusBadge :status="quote.status" /></td>
                         <td class="px-4 py-3">{{ money(quote.total_cents) }}</td>
                         <td class="px-4 py-3">{{ quote.valid_until ?? 'Open' }}</td>
                     </tr>

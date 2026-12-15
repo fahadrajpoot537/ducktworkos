@@ -6,6 +6,7 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
@@ -58,7 +59,7 @@ function money(cents: number): string {
     <Head :title="quote.number" />
     <Link class="text-sm font-semibold text-brand" href="/app/quotes">Quotes</Link>
     <h1 class="text-2xl font-semibold text-ink">{{ quote.number }}</h1>
-    <p class="text-slate">{{ quote.customer }} · {{ quote.status }}</p>
+    <p class="mt-2 flex flex-wrap items-center gap-2 text-slate">{{ quote.customer }} <StatusBadge :status="quote.status" /></p>
     <SectionError class="mt-6 space-y-6">
         <ul class="rounded-xl bg-white p-4 text-sm ring-1 ring-line">
             <li v-for="item in quote.items" :key="item.description">{{ item.description }} · {{ item.quantity }} · {{ money(item.line_total_cents) }}</li>

@@ -8,6 +8,7 @@ export default { layout: AppLayout };
 import Button from '@/Components/ui/Button.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import type { Paginated } from '@/types';
@@ -101,18 +102,6 @@ function initials(name: string | null): string {
     return parts.slice(0, 2).map((part) => part.slice(0, 1).toUpperCase()).join('');
 }
 
-function statusClass(status: string, due: string | null): string {
-    if (status === 'paid') {
-        return 'bg-brand text-white';
-    }
-
-    if (status === 'partially_paid' || (due !== null && status !== 'void' && status !== 'draft' && due < new Date().toISOString().slice(0, 10))) {
-        return 'bg-accent font-semibold text-brand';
-    }
-
-    return 'border border-brand/25 text-brand';
-}
-
 function label(status: string, overdue = false): string {
     return overdue ? 'overdue' : status.replaceAll('_', ' ');
 }
@@ -165,9 +154,9 @@ function count(value: string): number {
             </article>
         </section>
 
-        <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <SectionError class="space-y-5">
-                <section class="rounded-xl bg-white px-5 py-5 shadow-sm">
+        <div class="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <SectionError class="min-w-0 space-y-5">
+                <section class="min-w-0 rounded-xl bg-white px-5 py-5 shadow-sm">
                     <div class="flex flex-wrap gap-1.5 border-b border-brand/10 pb-3">
                         <button
                             v-for="pill in pills"
@@ -186,19 +175,19 @@ function count(value: string): number {
                             <span class="sr-only">Search</span>
                             <input v-model="query" type="search" placeholder="Search invoices" class="block h-9 w-full rounded-lg bg-canvas px-3 text-xs text-brand placeholder:text-brand/50 focus:outline-none focus:ring-2 focus:ring-brand/15">
                         </label>
-                        <div class="flex flex-wrap items-end gap-2">
-                        <label class="min-w-40 flex-1 text-xs font-medium text-brand" for="filter_customer">
+                        <div class="grid items-end gap-2 sm:grid-cols-2">
+                        <label class="min-w-0 text-xs font-medium text-brand" for="filter_customer">
                             Customer
                             <select id="filter_customer" v-model="filters.customer" class="mt-1 block h-9 w-full rounded-lg border border-brand/15 bg-white px-2 text-xs text-brand">
                                 <option value="">Any customer</option>
                                 <option v-for="row in customers" :key="row.ulid" :value="row.ulid">{{ row.name }}</option>
                             </select>
                         </label>
-                            <label class="text-xs font-medium text-brand" for="date_from">From
-                                <input id="date_from" v-model="filters.date_from" type="date" class="mt-1 block h-9 rounded-lg border border-brand/15 bg-white px-2 text-xs">
+                            <label class="min-w-0 text-xs font-medium text-brand" for="date_from">From
+                                <input id="date_from" v-model="filters.date_from" type="date" class="mt-1 block h-9 w-full min-w-0 rounded-lg border border-brand/15 bg-white px-2 text-xs">
                             </label>
-                            <label class="text-xs font-medium text-brand" for="date_to">To
-                                <input id="date_to" v-model="filters.date_to" type="date" class="mt-1 block h-9 rounded-lg border border-brand/15 bg-white px-2 text-xs">
+                            <label class="min-w-0 text-xs font-medium text-brand" for="date_to">To
+                                <input id="date_to" v-model="filters.date_to" type="date" class="mt-1 block h-9 w-full min-w-0 rounded-lg border border-brand/15 bg-white px-2 text-xs">
                             </label>
                             <Button type="submit" variant="ghost" :disabled="loading">{{ loading ? 'Loading…' : 'Apply' }}</Button>
                         </div>
@@ -236,7 +225,7 @@ function count(value: string): number {
                                     <td class="px-2 py-3 text-[11px] text-brand/80">{{ invoice.due_at ?? '—' }}</td>
                                     <td class="px-2 py-3 text-right text-xs font-semibold text-brand">{{ money(invoice.total_cents) }}</td>
                                     <td class="px-2 py-3">
-                                        <span class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-medium capitalize" :class="statusClass(invoice.status, invoice.due_at)">{{ label(invoice.status, invoice.overdue) }}</span>
+                                        <StatusBadge :status="invoice.overdue ? 'overdue' : invoice.status" :label="label(invoice.status, invoice.overdue)" />
                                     </td>
                                 </tr>
                                 <tr v-if="visible.length === 0">
@@ -281,7 +270,7 @@ function count(value: string): number {
                         <h2 class="text-sm font-bold text-brand">{{ current.number }}</h2>
                         <p class="text-[11px] text-brand/60">{{ current.customer }}</p>
                     </div>
-                    <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold capitalize" :class="statusClass(current.status, current.due_at)">{{ label(current.status, current.overdue) }}</span>
+                    <StatusBadge :status="current.overdue ? 'overdue' : current.status" :label="label(current.status, current.overdue)" />
                 </div>
                 <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-brand/10 pt-4 text-[11px]">
                     <div>

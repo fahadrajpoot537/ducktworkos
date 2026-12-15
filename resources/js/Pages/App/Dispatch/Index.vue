@@ -6,6 +6,8 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
@@ -79,6 +81,18 @@ const days = computed(() => {
 
     return Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
 });
+
+function jobsOnBoard(tech: string): Job[] {
+    return jobs.value.filter((job) => {
+        if (job.technician_ulid !== tech || job.scheduled_start_at === null) {
+            return false;
+        }
+
+        const day = companyDate(job.scheduled_start_at);
+
+        return props.view === 'week' ? days.value.includes(day) : day === props.date;
+    });
+}
 
 function jobsFor(tech: string, slot: string | number): Job[] {
     return jobs.value.filter((job) => {
@@ -177,13 +191,10 @@ function submitAssign(): void {
 
 <template>
     <Head title="Dispatch" />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold text-ink">Dispatch</h1>
-        <div class="flex gap-2 text-sm">
-            <Link class="font-semibold text-brand" :href="`/app/dispatch?view=day&date=${date}`">Day</Link>
-            <Link class="font-semibold text-brand" :href="`/app/dispatch?view=week&date=${date}`">Week</Link>
-        </div>
-    </div>
+    <PageHeader title="Dispatch">
+        <Link class="font-semibold text-brand" :href="`/app/dispatch?view=day&date=${date}`">Day</Link>
+        <Link class="font-semibold text-brand" :href="`/app/dispatch?view=week&date=${date}`">Week</Link>
+    </PageHeader>
     <p v-if="error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ error }}</p>
     <SectionError class="mt-4 grid gap-4 lg:grid-cols-[16rem_1fr]">
         <aside class="rounded-xl bg-white p-3 ring-1 ring-line">
@@ -192,6 +203,7 @@ function submitAssign(): void {
                 <li v-for="job in unassigned" :key="job.ulid" class="rounded-lg bg-canvas p-2 text-sm">
                     <button type="button" class="w-full text-left" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
                         <span class="font-semibold">{{ job.number }}</span>
+                        <StatusBadge class="mt-1" :status="job.status" />
                         <span class="block text-slate">{{ job.title }}</span>
                     </button>
                     <Button type="button" class="mt-2" @click="openAssign(job.ulid)">Assign</Button>
@@ -199,7 +211,22 @@ function submitAssign(): void {
                 <li v-if="unassigned.length === 0" class="text-sm text-slate">Every job is assigned.</li>
             </ul>
         </aside>
-        <div class="overflow-x-auto rounded-xl bg-white ring-1 ring-line">
+        <div class="space-y-3 md:hidden">
+            <article v-for="tech in technicians" :key="`mobile-${tech.ulid}`" class="rounded-xl bg-white p-3 ring-1 ring-line">
+                <h3 class="font-semibold">{{ tech.name }}</h3>
+                <ul class="mt-2 space-y-2">
+                    <li v-for="job in jobsOnBoard(tech.ulid)" :key="job.ulid" class="rounded-lg bg-canvas p-2 text-sm">
+                        <p class="font-semibold">{{ job.number }}</p>
+                        <StatusBadge :status="job.status" />
+                        <p>{{ job.title }}</p>
+                        <Button type="button" class="mt-2" @click="openAssign(job.ulid)">Move</Button>
+                    </li>
+                    <li v-if="jobsOnBoard(tech.ulid).length === 0" class="text-sm text-slate">No jobs in this view.</li>
+                </ul>
+            </article>
+            <p v-if="technicians.length === 0" class="text-sm text-slate">No active technicians.</p>
+        </div>
+        <div class="hidden overflow-x-auto rounded-xl bg-white ring-1 ring-line md:block">
             <table class="min-w-[48rem] text-sm">
                 <thead>
                     <tr class="text-left text-slate">
@@ -213,6 +240,7 @@ function submitAssign(): void {
                         <td v-for="hour in (view === 'day' ? hours : days)" :key="`${tech.ulid}-${hour}`" class="min-h-16 px-1 py-2 align-top" :class="view === 'day' && shaded(tech, slotLabel(Number(hour))) ? 'bg-slate-100' : ''" :data-tech="tech.ulid" :data-hour="view === 'day' ? String(hour).padStart(2, '0') : undefined" :data-day="view === 'week' ? hour : date">
                             <article v-for="job in jobsFor(tech.ulid, hour)" :key="job.ulid" class="mb-1 cursor-grab rounded bg-brand/10 p-1" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
                                 <p class="font-semibold">{{ job.number }}</p>
+                                <StatusBadge :status="job.status" />
                                 <p>{{ job.title }}</p>
                             </article>
                         </td>

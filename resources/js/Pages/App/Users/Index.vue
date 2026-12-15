@@ -8,7 +8,9 @@ export default { layout: AppLayout };
 import Button from '@/Components/ui/Button.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
 import Input from '@/Components/ui/Input.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
 import Select from '@/Components/ui/Select.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import type { Paginated } from '@/types';
@@ -67,8 +69,7 @@ function saveTechnician(ulid: string): void {
 
 <template>
     <Head title="Users" />
-    <h1 class="text-2xl font-semibold text-[#0b1b4a]">Users</h1>
-    <span class="mt-1 block h-1 w-10 rounded-full bg-[#FCCA14]" />
+    <PageHeader title="Users" />
     <form class="mt-5 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100" @submit.prevent="sendInvite">
         <div class="border-l-4 border-[#FCCA14] p-4 sm:p-5">
             <div class="grid items-end gap-3 lg:grid-cols-[1fr_220px_auto]">
@@ -89,7 +90,7 @@ function saveTechnician(ulid: string): void {
                 <span class="font-semibold">{{ value }}</span>
             </template>
             <template #cell-status="{ value }">
-                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize" :class="value === 'active' ? 'bg-[#FCCA14] text-[#0b1b4a]' : 'bg-slate-100 text-slate-600'">{{ value }}</span>
+                <StatusBadge :status="String(value)" />
             </template>
             <template #actions="{ row }">
                 <form class="flex flex-wrap justify-end gap-2" @submit.prevent="saveUser({ ulid: String(row.ulid), role: row.role ? String(row.role) : null, status: String(row.status) })">

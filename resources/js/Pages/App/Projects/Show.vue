@@ -6,6 +6,7 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Badge from '@/Components/ui/Badge.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Button from '@/Components/ui/Button.vue';
 import FormErrors from '@/Components/ui/FormErrors.vue';
 import Input from '@/Components/ui/Input.vue';
@@ -89,7 +90,7 @@ function percent(value: number | null): string {
             <h1 class="text-2xl font-semibold text-ink">{{ project.number }} · {{ project.title }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ project.customer }}<span v-if="project.location"> · {{ project.location }}</span></p>
         </div>
-        <Badge>{{ project.status_label }}</Badge>
+        <StatusBadge :status="project.status" :label="project.status_label" />
     </div>
     <p v-if="abilities.profit && project.over_budget" class="mt-4 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-brand">This project is over the allowed budget threshold.</p>
     <nav class="mt-4 flex gap-2 overflow-x-auto">

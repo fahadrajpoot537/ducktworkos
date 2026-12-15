@@ -12,6 +12,7 @@ import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import SignaturePad from '@/Components/SignaturePad.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
 import { enqueue, type QueueType } from '@/offline/queue';
 import { offlineState, pendingFor, refreshOffline } from '@/offline/register';
@@ -319,7 +320,7 @@ function confirmAction(): void {
             <p class="mt-3 text-sm text-brand/70">{{ order.customer || 'No customer' }} · {{ order.location || 'No location' }} · {{ order.type || 'No type' }} · {{ order.priority || 'No priority' }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <span class="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white">{{ label(order.status) }}</span>
+            <StatusBadge :status="order.status" />
             <Link v-if="abilities.update && order.status !== 'completed' && order.status !== 'canceled'" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>
         </div>
     </div>

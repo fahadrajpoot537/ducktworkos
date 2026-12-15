@@ -8,6 +8,8 @@ const props = defineProps<{
     error?: string;
     placeholder?: string;
     hideLabel?: boolean;
+    inputmode?: 'decimal' | 'numeric' | 'text' | 'email' | 'tel' | 'search';
+    autocomplete?: string;
     modelValue?: string | number | null;
 }>();
 
@@ -30,6 +32,8 @@ const fieldType = computed(() => (isPassword.value && revealed.value ? 'text' : 
                 :type="fieldType"
                 :value="modelValue ?? ''"
                 :placeholder="placeholder"
+                :inputmode="inputmode"
+                :autocomplete="autocomplete"
                 class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-[#0b1b4a] placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 :class="[isPassword ? 'pr-10' : '', $slots.icon ? 'pl-10' : '']"
                 @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"

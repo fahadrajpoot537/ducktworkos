@@ -6,7 +6,9 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import { pendingFor } from '@/offline/register';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
@@ -16,10 +18,6 @@ type Job = { ulid: string; number: string; title: string; status: string; custom
 defineProps<{ today: Job[]; upcoming: Job[]; scan: string }>();
 
 const can = computed(() => usePage().props.auth.can);
-
-function label(status: string): string {
-    return status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 function when(value: string | null): string {
     if (value === null || value === '') {
@@ -38,14 +36,9 @@ function when(value: string | null): string {
 
 <template>
     <Head title="My day" />
-    <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-            <h1 class="text-2xl font-bold text-brand">My day</h1>
-            <span class="mt-2 block h-1 w-10 rounded-full bg-accent" />
-            <p class="mt-3 text-sm text-brand/70">Today’s jobs, then what is coming up.</p>
-        </div>
+    <PageHeader title="My day" description="Today’s jobs, then what is coming up.">
         <Link :href="scan"><Button type="button">Scan a unit</Button></Link>
-    </div>
+    </PageHeader>
     <SectionError class="mt-8 space-y-8">
         <section>
             <h2 class="text-sm font-semibold uppercase tracking-[0.5px] text-brand/60">Today</h2>
@@ -58,7 +51,7 @@ function when(value: string | null): string {
                             <p class="mt-1 text-sm text-brand">{{ job.title }}</p>
                             <p class="mt-1 text-sm text-brand/70">{{ job.customer || 'No customer' }}</p>
                         </div>
-                        <span class="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white">{{ label(job.status) }}</span>
+                        <StatusBadge :status="job.status" />
                     </div>
                     <p v-if="pendingFor(job.ulid) > 0" class="mt-3 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-brand">Saved on this phone. It will sync when you are online.</p>
                     <div class="mt-4 flex flex-wrap gap-2">
