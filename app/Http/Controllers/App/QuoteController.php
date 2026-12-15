@@ -7,10 +7,12 @@ namespace App\Http\Controllers\App;
 use App\Enums\QuoteStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\QuoteConvertRequest;
+use App\Http\Requests\App\QuoteSendRequest;
 use App\Http\Requests\App\QuoteStoreRequest;
 use App\Http\Requests\App\QuoteUpdateRequest;
 use App\Mail\QuoteMail;
 use App\Models\Company;
+use App\Models\CompanyNotification;
 use App\Models\Customer;
 use App\Models\Location;
 use App\Models\Quote;
@@ -26,6 +28,7 @@ use App\Services\Operations\WorkOrderFactory;
 use App\Support\Billing\Cents;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -174,7 +177,7 @@ final class QuoteController extends Controller
         return back()->with('success', 'Saved.');
     }
 
-    public function send(Request $request, Quote $quote): RedirectResponse
+    public function send(QuoteSendRequest $request, Quote $quote): RedirectResponse
     {
         $this->authorize('send', $quote);
         $customerId = $quote->getAttribute('customer_id');
@@ -187,7 +190,6 @@ final class QuoteController extends Controller
             throw ValidationException::withMessages(['quote' => 'This customer has no billing email.']);
         }
 
-        $sent = $this->documents->sendQuote($quote);
         $companyId = $quote->getAttribute('company_id');
         $company = is_numeric($companyId) ? Company::query()->find((int) $companyId) : null;
 
@@ -195,14 +197,29 @@ final class QuoteController extends Controller
             throw ValidationException::withMessages(['quote' => 'This quote cannot be sent.']);
         }
 
-        $link = url('/quote/'.$sent['token']);
-        $this->notifier->send(
-            $company,
-            'quote:'.$quote->id.':sent:'.hash('sha256', $sent['token']),
-            'quote_sent',
-            $email,
-            new QuoteMail('Quote '.$sent['quote']->number, 'Quote '.$sent['quote']->number, 'Review and respond to this quote: '.$link),
-        );
+        $eventKey = 'quote:'.$quote->id.':sent:'.$request->string('client_uuid')->toString();
+
+        DB::transaction(function () use ($quote, $company, $email, $eventKey): void {
+            Quote::query()->whereKey($quote->id)->lockForUpdate()->first();
+
+            if (CompanyNotification::query()->where('event_key', $eventKey)->exists()) {
+                return;
+            }
+
+            $sent = $this->documents->sendQuote($quote);
+            $link = url('/quote/'.$sent['token']);
+            $stored = $this->notifier->remember(
+                $company,
+                $eventKey,
+                'quote_sent',
+                $email,
+                new QuoteMail('Quote '.$sent['quote']->number, 'Quote '.$sent['quote']->number, 'Review and respond to this quote: '.$link),
+            );
+
+            if (! $stored) {
+                return;
+            }
+        });
 
         return back()->with('success', 'Saved.');
     }

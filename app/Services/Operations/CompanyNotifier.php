@@ -17,6 +17,47 @@ final class CompanyNotifier
 {
     public function __construct(private readonly SettingsResolver $settings) {}
 
+    /**
+     * Records one send. A repeated key returns false and does not queue another message.
+     */
+    public function remember(Company $company, string $key, string $kind, ?string $email, Mailable $mail): bool
+    {
+        $row = new CompanyNotification;
+        $row->setAttribute('event_key', $key);
+        $row->setAttribute('kind', $kind);
+        $row->setAttribute('recipient', $email);
+        $row->setAttribute('status', 'queued');
+
+        try {
+            $row->save();
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        $enabled = $this->settings->booleanMap($company, 'work_orders.notifications');
+
+        if (($enabled[$kind] ?? false) !== true) {
+            $row->setAttribute('status', 'skipped');
+            $row->save();
+
+            return true;
+        }
+
+        if (! is_string($email) || $email === '') {
+            $this->markFailed($row, 'No recipient address.');
+
+            return true;
+        }
+
+        try {
+            Mail::to($email)->queue($mail);
+        } catch (Throwable $exception) {
+            $this->markFailed($row, $this->safeMessage($exception));
+        }
+
+        return true;
+    }
+
     public function send(Company $company, string $key, string $kind, ?string $email, Mailable $mail): void
     {
         $enabled = $this->settings->booleanMap($company, 'work_orders.notifications');

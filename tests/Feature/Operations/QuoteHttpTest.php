@@ -6,6 +6,7 @@ use App\Actions\Companies\ProvisionCompany;
 use App\Enums\RoleName;
 use App\Enums\SubscriptionStatus;
 use App\Mail\QuoteMail;
+use App\Models\CompanyNotification;
 use App\Models\Customer;
 use App\Models\Location;
 use App\Models\Quote;
@@ -19,6 +20,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -74,7 +76,9 @@ it('sends a quote through a single-use public link and turns an acceptance into 
     ])->assertRedirect();
     expect(Quote::query()->where('work_order_id', $source->id)->count())->toBe(1);
 
-    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send')->assertRedirect();
+    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', [
+        'client_uuid' => (string) Str::uuid(),
+    ])->assertRedirect();
     $token = null;
     Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
@@ -159,7 +163,9 @@ it('limits quote actions by role and public requests by address', function () {
         'lines' => [['description' => 'Coil', 'quantity' => '1', 'unit_price_cents' => 1000]],
     ])->assertRedirect();
     $quote = Quote::query()->firstOrFail();
-    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send')->assertRedirect();
+    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', [
+        'client_uuid' => (string) Str::uuid(),
+    ])->assertRedirect();
     $token = null;
     Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
@@ -194,4 +200,61 @@ it('limits quote actions by role and public requests by address', function () {
     $this->flushSession();
     $this->actingAs($admin)->get('/app/quotes')->assertForbidden()
         ->assertInertia(fn (Assert $page) => $page->component('App/SubscriptionLocked'));
+});
+
+it('replaces a quote link on a new send and keeps it on an identical retry', function () {
+    [$admin, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+    $customer = Customer::factory()->create(['email' => 'buyer@harbor.test']);
+    $this->actingAs($admin)->post('/app/quotes', [
+        'mode' => 'standalone',
+        'customer_ulid' => $customer->ulid,
+        'lines' => [['description' => 'Coil', 'quantity' => '1', 'unit_price_cents' => 2500]],
+    ])->assertRedirect();
+    $quote = Quote::query()->firstOrFail();
+    $same = (string) Str::uuid();
+
+    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', ['client_uuid' => $same])->assertRedirect();
+    $first = null;
+    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$first): bool {
+        if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
+            return false;
+        }
+        $first = $match[1];
+
+        return true;
+    });
+    $quote->refresh();
+    $hash = $quote->public_token_hash;
+
+    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', ['client_uuid' => $same])->assertRedirect();
+    $quote->refresh();
+    Mail::assertQueued(QuoteMail::class, 1);
+    expect($quote->public_token_hash)->toBe($hash)
+        ->and(CompanyNotification::query()->where('kind', 'quote_sent')->count())->toBe(1);
+    $this->get('/quote/'.$first)->assertOk();
+
+    $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', [
+        'client_uuid' => (string) Str::uuid(),
+    ])->assertRedirect();
+    $quote->refresh();
+    expect($quote->public_token_hash)->not->toBe($hash)
+        ->and(CompanyNotification::query()->where('kind', 'quote_sent')->count())->toBe(2);
+    $second = null;
+    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$second, $first): bool {
+        if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
+            return false;
+        }
+        if ($match[1] === $first) {
+            return true;
+        }
+        $second = $match[1];
+
+        return true;
+    });
+    $stale = $this->get('/quote/'.$first);
+    $stale->assertNotFound();
+    $stale->assertSee('The link may be out of date, or the record is not in this company.', false);
+    $stale->assertDontSee($quote->number, false);
+    $this->get('/quote/'.$second)->assertOk();
 });

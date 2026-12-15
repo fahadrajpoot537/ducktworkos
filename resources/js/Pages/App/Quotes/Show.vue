@@ -10,7 +10,7 @@ import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps<{
     quote: {
@@ -38,6 +38,15 @@ const editor = useForm({
     lines: props.quote.items.map((item) => ({ description: item.description, quantity: item.quantity, unit_price_cents: item.unit_price_cents })),
 });
 const convert = useForm({ type_ulid: '', priority_ulid: '', location_ulid: '' });
+const sendKey = ref(crypto.randomUUID());
+
+function sendQuote(): void {
+    router.post(`/app/quotes/${props.quote.ulid}/send`, { client_uuid: sendKey.value }, {
+        onSuccess: () => {
+            sendKey.value = crypto.randomUUID();
+        },
+    });
+}
 
 function money(cents: number): string {
     const abs = Math.abs(cents);
@@ -64,7 +73,7 @@ function money(cents: number): string {
             </div>
             <Button type="submit" :disabled="editor.processing">Save draft</Button>
         </form>
-        <Button v-if="quote.status === 'draft' && can.includes('quotes.send')" type="button" @click="router.post(`/app/quotes/${quote.ulid}/send`)">Send quote</Button>
+        <Button v-if="(quote.status === 'draft' || quote.status === 'sent') && can.includes('quotes.send')" type="button" @click="sendQuote">{{ quote.status === 'sent' ? 'Send a new link' : 'Send quote' }}</Button>
         <form v-if="quote.status === 'accepted' && can.includes('work-orders.create')" class="grid gap-3 sm:grid-cols-3" @submit.prevent="convert.post(`/app/quotes/${quote.ulid}/work-order`)">
             <Select id="type_ulid" v-model="convert.type_ulid" label="Job type" :options="[{ value: '', label: 'Choose' }, ...types.map((row) => ({ value: row.ulid, label: row.name }))]" :error="convert.errors.type_ulid" />
             <Select id="priority_ulid" v-model="convert.priority_ulid" label="Priority" :options="[{ value: '', label: 'Choose' }, ...priorities.map((row) => ({ value: row.ulid, label: row.name }))]" :error="convert.errors.priority_ulid" />
