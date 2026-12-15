@@ -11,15 +11,16 @@ use App\Http\Requests\App\ServiceInvoicePaymentRequest;
 use App\Http\Requests\App\ServiceInvoiceUpdateRequest;
 use App\Http\Requests\App\ServiceInvoiceVoidRequest;
 use App\Mail\ServiceInvoiceMail;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\ServiceInvoice;
 use App\Models\ServiceInvoiceItem;
 use App\Models\ServicePayment;
 use App\Models\WorkOrder;
 use App\Services\Operations\CommercialDocuments;
+use App\Services\Operations\CompanyNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -28,7 +29,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ServiceInvoiceController extends Controller
 {
-    public function __construct(private readonly CommercialDocuments $documents) {}
+    public function __construct(
+        private readonly CommercialDocuments $documents,
+        private readonly CompanyNotifier $notifier,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -150,14 +154,27 @@ final class ServiceInvoiceController extends Controller
             throw ValidationException::withMessages(['invoice' => 'The invoice PDF could not be prepared.']);
         }
 
-        Mail::to($email)->queue(new ServiceInvoiceMail(
-            'Invoice '.$invoice->number,
-            'Invoice '.$invoice->number,
-            'Your invoice is attached.',
-            $this->documents->diskName(),
-            $path,
-            $invoice->number.'.pdf',
-        ));
+        $companyId = $invoice->getAttribute('company_id');
+        $company = is_numeric($companyId) ? Company::query()->find((int) $companyId) : null;
+
+        if (! $company instanceof Company) {
+            throw ValidationException::withMessages(['invoice' => 'This invoice cannot be sent.']);
+        }
+
+        $this->notifier->send(
+            $company,
+            'invoice:'.$invoice->id.':sent',
+            'invoice_sent',
+            $email,
+            new ServiceInvoiceMail(
+                'Invoice '.$invoice->number,
+                'Invoice '.$invoice->number,
+                'Your invoice is attached.',
+                $this->documents->diskName(),
+                $path,
+                $invoice->number.'.pdf',
+            ),
+        );
 
         return back()->with('success', 'Saved.');
     }

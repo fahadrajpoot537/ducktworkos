@@ -12,6 +12,7 @@ use App\Http\Requests\App\WorkOrderNoteRequest;
 use App\Http\Requests\App\WorkOrderReasonRequest;
 use App\Http\Requests\App\WorkOrderRequest;
 use App\Http\Requests\App\WorkOrderUpdateRequest;
+use App\Mail\FieldNotice;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Equipment;
@@ -31,6 +32,7 @@ use App\Models\WorkOrderNote;
 use App\Models\WorkOrderPriority;
 use App\Models\WorkOrderStatusEvent;
 use App\Models\WorkOrderType;
+use App\Services\Operations\CompanyNotifier;
 use App\Services\Operations\FieldEntryWriter;
 use App\Services\Operations\WorkOrderFactory;
 use App\Services\Operations\WorkOrderStateMachine;
@@ -402,18 +404,41 @@ final class WorkOrderController extends Controller
         ]);
     }
 
-    public function assign(WorkOrderAssignRequest $request, WorkOrder $workOrder, WorkOrderStateMachine $machine): RedirectResponse
+    public function assign(WorkOrderAssignRequest $request, WorkOrder $workOrder, WorkOrderStateMachine $machine, CompanyNotifier $notifier): RedirectResponse
     {
         $technician = Technician::query()->where('ulid', $request->string('technician_ulid')->toString())->firstOrFail();
         $company = $this->currentCompany();
+        $start = $request->string('scheduled_start_at')->toString();
         $warning = $machine->assign(
             $workOrder,
             [$technician->id],
             $technician->id,
             $this->user($request),
-            $this->companyTime($company, $request->string('scheduled_start_at')->toString()),
+            $this->companyTime($company, $start),
             $this->companyTime($company, $request->string('scheduled_end_at')->toString()),
         );
+        $technicianEmail = is_string($technician->email) && $technician->email !== '' ? $technician->email : null;
+        $notifier->send(
+            $company,
+            'work_order:'.$workOrder->id.':assigned:'.$technician->id,
+            'job_assigned',
+            $technicianEmail,
+            new FieldNotice('Job assigned', 'Job '.$workOrder->number, 'You are assigned to '.$workOrder->number.'.'),
+        );
+
+        if ($start !== '') {
+            $customer = Customer::query()->find($workOrder->customer_id);
+            $billing = $customer?->getAttribute('billing_email');
+            $fallback = $customer?->getAttribute('email');
+            $customerEmail = is_string($billing) && $billing !== '' ? $billing : (is_string($fallback) ? $fallback : null);
+            $notifier->send(
+                $company,
+                'work_order:'.$workOrder->id.':scheduled:'.$start,
+                'job_scheduled',
+                $customerEmail,
+                new FieldNotice('Job scheduled', 'Job '.$workOrder->number, $workOrder->number.' is scheduled.'),
+            );
+        }
 
         return back()->with('success', $warning !== '' ? 'Saved. '.$warning : 'Saved.');
     }

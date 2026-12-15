@@ -21,11 +21,11 @@ use App\Models\WorkOrderMaterialEntry;
 use App\Models\WorkOrderPriority;
 use App\Models\WorkOrderType;
 use App\Services\Operations\CommercialDocuments;
+use App\Services\Operations\CompanyNotifier;
 use App\Services\Operations\WorkOrderFactory;
 use App\Support\Billing\Cents;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,6 +35,7 @@ final class QuoteController extends Controller
     public function __construct(
         private readonly CommercialDocuments $documents,
         private readonly WorkOrderFactory $orders,
+        private readonly CompanyNotifier $notifier,
     ) {}
 
     public function index(Request $request): Response
@@ -187,12 +188,21 @@ final class QuoteController extends Controller
         }
 
         $sent = $this->documents->sendQuote($quote);
+        $companyId = $quote->getAttribute('company_id');
+        $company = is_numeric($companyId) ? Company::query()->find((int) $companyId) : null;
+
+        if (! $company instanceof Company) {
+            throw ValidationException::withMessages(['quote' => 'This quote cannot be sent.']);
+        }
+
         $link = url('/quote/'.$sent['token']);
-        Mail::to($email)->queue(new QuoteMail(
-            'Quote '.$sent['quote']->number,
-            'Quote '.$sent['quote']->number,
-            'Review and respond to this quote: '.$link,
-        ));
+        $this->notifier->send(
+            $company,
+            'quote:'.$quote->id.':sent:'.hash('sha256', $sent['token']),
+            'quote_sent',
+            $email,
+            new QuoteMail('Quote '.$sent['quote']->number, 'Quote '.$sent['quote']->number, 'Review and respond to this quote: '.$link),
+        );
 
         return back()->with('success', 'Saved.');
     }
