@@ -1,6 +1,6 @@
 # Progress
 
-ITEM 1 is done. Resume from **ITEM 2**.
+ITEM 1 and ITEM 2 are done. Resume from **ITEM 3**.
 
 Verified in the browser on Northwind Mechanical, then fixed what failed:
 
@@ -20,7 +20,7 @@ Verified in the browser on Northwind Mechanical, then fixed what failed:
 Fixes in this item: the phase and milestone dropdowns follow the latest page data, and an invoice over the budget reports the reason on the amount field.
 
 - [x] ITEM 1: Verify Projects (commit 2d5352a) is really complete
-- [ ] ITEM 2: Functional matrix (docs/functional-matrix.md)
+- [x] ITEM 2: Functional matrix. `FunctionalMatrixTest` passed (3 tests, 2114 assertions): pages, writes, platform 404/200, and a cross-tenant customer 404. See docs/functional-matrix.md. Invoice payment, quote decision, user invite lifecycle, and catalog deactivate are ITEM 3.
 - [ ] ITEM 3: Lifecycles
 - [ ] ITEM 4: Automated tests
 - [ ] ITEM 5: Design system on every remaining page
