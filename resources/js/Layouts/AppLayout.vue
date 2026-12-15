@@ -46,6 +46,7 @@ const items = computed(() => [
     { label: 'Roles', href: '/app/roles', route: 'app.roles.index', permission: 'roles.manage', icon: 'roles' },
     { label: 'Company', href: '/app/settings/profile', route: 'app.profile.edit', permission: 'company.update', icon: 'company' },
     { label: 'Settings', href: '/app/settings/workspace', route: 'app.settings.edit', permission: 'settings.update', icon: 'settings' },
+    { label: 'Job settings', href: '/app/settings/work-orders', route: 'app.work-order-settings.index', permission: 'work-order-types.manage', icon: 'settings' },
     { label: 'Equipment types', href: '/app/settings/equipment-types', route: 'app.equipment-types.index', permission: 'equipment-types.manage', icon: 'equipment' },
     { label: 'Refrigerants', href: '/app/settings/refrigerants', route: 'app.refrigerants.index', permission: 'refrigerant-types.manage', icon: 'equipment' },
     { label: 'Branding', href: '/app/settings/branding', route: 'app.branding.edit', permission: 'branding.update', icon: 'branding' },
