@@ -84,6 +84,97 @@ final class CommercialDocuments
     }
 
     /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     */
+    public function createStandaloneQuote(Customer $customer, ?int $locationId, array $lines, ?string $validUntil): Quote
+    {
+        $company = Company::query()->find($customer->getAttribute('company_id'));
+
+        if (! $company instanceof Company || $lines === []) {
+            throw ValidationException::withMessages(['lines' => 'Add at least one quote line.']);
+        }
+
+        return DB::transaction(function () use ($customer, $locationId, $lines, $validUntil, $company): Quote {
+            $totals = $this->price($company, $lines);
+            $quote = new Quote;
+            $quote->setAttribute('number', $this->numbers->next($company->id, 'quote', 'Q-'));
+            $quote->setAttribute('customer_id', $customer->id);
+            $quote->setAttribute('location_id', $locationId);
+            $quote->setAttribute('status', QuoteStatus::Draft);
+            $quote->setAttribute('valid_until', $validUntil);
+            $quote->setAttribute('subtotal_cents', $totals['subtotal']);
+            $quote->setAttribute('tax_cents', $totals['tax']);
+            $quote->setAttribute('total_cents', $totals['total']);
+            $quote->setAttribute('currency', $company->currency);
+            $quote->save();
+
+            foreach ($totals['lines'] as $index => $line) {
+                $item = new QuoteItem([
+                    'description' => $line['description'],
+                    'quantity' => $line['quantity'],
+                    'unit_price_cents' => $line['unit_price_cents'],
+                    'line_total_cents' => $line['line_total_cents'],
+                    'sort' => $index,
+                ]);
+                $item->setAttribute('quote_id', $quote->id);
+                $item->save();
+            }
+
+            $this->audit->log('quotes.created', 'Quote '.$quote->number.' was created.', $quote);
+
+            return $quote;
+        });
+    }
+
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     */
+    public function updateDraftQuote(Quote $quote, array $lines, ?string $validUntil): Quote
+    {
+        if ($lines === []) {
+            throw ValidationException::withMessages(['lines' => 'Add at least one quote line.']);
+        }
+
+        return DB::transaction(function () use ($quote, $lines, $validUntil): Quote {
+            $locked = Quote::query()->whereKey($quote->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof Quote || $locked->status !== QuoteStatus::Draft) {
+                throw ValidationException::withMessages(['quote' => 'Only a draft quote can be edited.']);
+            }
+
+            $company = Company::query()->find($locked->getAttribute('company_id'));
+
+            if (! $company instanceof Company) {
+                throw ValidationException::withMessages(['quote' => 'This quote cannot be edited.']);
+            }
+
+            $totals = $this->price($company, $lines);
+            $locked->setAttribute('valid_until', $validUntil);
+            $locked->setAttribute('subtotal_cents', $totals['subtotal']);
+            $locked->setAttribute('tax_cents', $totals['tax']);
+            $locked->setAttribute('total_cents', $totals['total']);
+            $locked->save();
+            QuoteItem::query()->where('quote_id', $locked->id)->delete();
+
+            foreach ($totals['lines'] as $index => $line) {
+                $item = new QuoteItem([
+                    'description' => $line['description'],
+                    'quantity' => $line['quantity'],
+                    'unit_price_cents' => $line['unit_price_cents'],
+                    'line_total_cents' => $line['line_total_cents'],
+                    'sort' => $index,
+                ]);
+                $item->setAttribute('quote_id', $locked->id);
+                $item->save();
+            }
+
+            $this->audit->log('quotes.updated', 'Quote '.$locked->number.' was updated.', $locked);
+
+            return $locked;
+        });
+    }
+
+    /**
      * @return array{quote: Quote, token: string}
      */
     public function sendQuote(Quote $quote): array

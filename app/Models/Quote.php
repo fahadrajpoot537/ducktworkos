@@ -8,6 +8,7 @@ use App\Enums\QuoteStatus;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -46,6 +47,14 @@ class Quote extends Model
             'public_token_expires_at' => 'datetime',
             'sent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     /**

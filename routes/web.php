@@ -24,6 +24,7 @@ use App\Http\Controllers\App\EquipmentLabelController;
 use App\Http\Controllers\App\EquipmentQrController;
 use App\Http\Controllers\App\LocationController;
 use App\Http\Controllers\App\QrController;
+use App\Http\Controllers\App\QuoteController;
 use App\Http\Controllers\App\RoleController;
 use App\Http\Controllers\App\ScanController;
 use App\Http\Controllers\App\SearchController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\App\WorkOrderSettingsController;
 use App\Http\Controllers\Auth\AcceptInvitationController;
 use App\Http\Controllers\Auth\RegisterCompanyController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Public\QuoteLinkController;
 use App\Support\Impersonation\ImpersonationManager;
 use App\Support\Tenancy\TenantContext;
 use Database\Seeders\SuperAdminSeeder;
@@ -147,6 +149,10 @@ Route::middleware(['auth', 'super', 'active', 'super.twofactor'])->prefix('admin
     Route::post('/subscriptions/{company}/void', [SubscriptionAdminController::class, 'void'])->name('admin.subscriptions.void');
 });
 
+Route::middleware('throttle:quote-public')->group(function (): void {
+    Route::get('/quote/{token}', [QuoteLinkController::class, 'show'])->where('token', '[A-Fa-f0-9]{64}')->name('quotes.public.show');
+    Route::post('/quote/{token}', [QuoteLinkController::class, 'decide'])->where('token', '[A-Fa-f0-9]{64}')->name('quotes.public.decide');
+});
 Route::get('/q/{token}', QrController::class)->middleware(['auth', 'verified', 'active', 'tenant', 'throttle:scan'])->name('equipment.qr');
 
 Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->prefix('app')->group(function (): void {
@@ -248,6 +254,13 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->pre
     Route::put('/settings/work-orders/rates/{laborRate}', [WorkOrderSettingsController::class, 'updateRate'])->name('app.work-order-settings.rates.update');
     Route::post('/settings/work-orders/checklists', [WorkOrderSettingsController::class, 'storeChecklist'])->name('app.work-order-settings.checklists.store');
     Route::put('/settings/work-orders/checklists/{checklistTemplate}', [WorkOrderSettingsController::class, 'updateChecklist'])->name('app.work-order-settings.checklists.update');
+    Route::get('/quotes', [QuoteController::class, 'index'])->name('app.quotes.index');
+    Route::get('/quotes/create', [QuoteController::class, 'create'])->name('app.quotes.create');
+    Route::post('/quotes', [QuoteController::class, 'store'])->name('app.quotes.store');
+    Route::get('/quotes/{quote}', [QuoteController::class, 'show'])->name('app.quotes.show');
+    Route::put('/quotes/{quote}', [QuoteController::class, 'update'])->name('app.quotes.update');
+    Route::post('/quotes/{quote}/send', [QuoteController::class, 'send'])->name('app.quotes.send');
+    Route::post('/quotes/{quote}/work-order', [QuoteController::class, 'convert'])->name('app.quotes.convert');
     Route::get('/invoices', [ServiceInvoiceController::class, 'index'])->name('app.invoices.index');
     Route::post('/invoices', [ServiceInvoiceController::class, 'store'])->name('app.invoices.store');
     Route::get('/invoices/{serviceInvoice}', [ServiceInvoiceController::class, 'show'])->name('app.invoices.show');

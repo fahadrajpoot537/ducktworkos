@@ -54,7 +54,7 @@ const props = defineProps<{
         materials: { ulid: string; description: string; quantity: string; unit_cost_cents: number; unit_price_cents: number; billable: boolean }[];
         notes: { body: string; visibility: string; at: string }[];
         files: { ulid: string; kind: string; name: string; signer_name: string | null; signed_at: string | null }[];
-        quotes: { number: string; status: string; total_cents: number }[];
+        quotes: { ulid: string; number: string; status: string; total_cents: number }[];
         invoices: { ulid: string; number: string; status: string; total_cents: number }[];
         history: { from: string | null; to: string; reason: string | null; at: string | null }[];
     };
@@ -229,13 +229,12 @@ function confirmAction(): void {
                 <h2 class="font-semibold">Next step</h2>
                 <p v-if="order.next_action" class="text-sm text-slate">Suggested: {{ order.next_action.replaceAll('_', ' ') }}</p>
                 <div class="flex flex-wrap gap-2">
-                    <Button type="button" disabled title="Coming in the next step.">Create quote</Button>
+                    <form v-if="abilities.quote" @submit.prevent="router.post('/app/quotes', { mode: 'job', work_order_ulid: order.ulid })"><Button type="submit">Create quote</Button></form>
                     <Button v-if="abilities.return" type="button" @click="confirm = 'return'">Schedule return visit</Button>
                     <Button v-if="abilities.close" variant="ghost" type="button" @click="confirm = 'close'">Close</Button>
-                    <Button type="button" disabled title="Coming in the next step.">Convert to project</Button>
-                    <Button type="button" disabled title="Coming in the next step.">Quote replacement</Button>
+                    <Button type="button" disabled title="Projects are not available yet.">Convert to project</Button>
+                    <form v-if="abilities.quote" @submit.prevent="router.post('/app/quotes', { mode: 'replacement', work_order_ulid: order.ulid })"><Button type="submit">Quote replacement</Button></form>
                 </div>
-                <p class="text-sm text-slate">Create quote, convert to project, and quote replacement are coming in the next step.</p>
             </div>
         </div>
 
@@ -348,8 +347,11 @@ function confirmAction(): void {
         <div v-else-if="tab === 'commercial'" class="space-y-4 text-sm">
             <h2 class="font-semibold">Quotes</h2>
             <ul>
-                <li v-for="quote in order.quotes" :key="quote.number">{{ quote.number }} · {{ quote.status }} · {{ quote.total_cents }} cents</li>
-                <li v-if="order.quotes.length === 0" class="text-slate">No quotes yet. Quote pages are coming in the next step.</li>
+                <li v-for="quote in order.quotes" :key="quote.ulid">
+                    <Link class="font-semibold text-brand" :href="`/app/quotes/${quote.ulid}`">{{ quote.number }}</Link>
+                    · {{ quote.status }} · {{ quote.total_cents }} cents
+                </li>
+                <li v-if="order.quotes.length === 0" class="text-slate">No quotes yet.</li>
             </ul>
             <h2 class="font-semibold">Invoices</h2>
             <ul>

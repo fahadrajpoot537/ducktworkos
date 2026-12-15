@@ -352,6 +352,7 @@ final class WorkOrderController extends Controller
                     'signed_at' => $file->signed_at?->toIso8601String(),
                 ])->values(),
                 'quotes' => $workOrder->quotes->map(fn (Quote $quote): array => [
+                    'ulid' => $quote->ulid,
                     'number' => $quote->number,
                     'status' => $quote->status->value,
                     'total_cents' => $quote->total_cents,
@@ -396,6 +397,7 @@ final class WorkOrderController extends Controller
                 'file' => $user->can('uploadFile', $workOrder),
                 'return' => $user->can('scheduleReturn', $workOrder),
                 'close' => $user->can('close', $workOrder),
+                'quote' => $user->can('create', Quote::class),
             ],
         ]);
     }
