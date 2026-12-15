@@ -478,7 +478,12 @@ test('a platform setting lets a technician edit a nameplate', async ({ page }) =
     await page.goto('/admin/settings');
     const toggle = page.locator('[id="technician.can_edit_equipment"]');
     await toggle.scrollIntoViewIfNeeded();
-    await toggle.click();
+
+    if ((await toggle.getAttribute('aria-checked')) !== 'true') {
+        await toggle.click();
+    }
+
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('button', { name: 'Save settings' }).click();
     await expect(page.getByText('Saved.')).toBeVisible();
     await page.locator('header').getByRole('button').last().click();

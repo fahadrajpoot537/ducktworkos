@@ -11,6 +11,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
+if (getenv('DB_DATABASE') === 'unitledger') {
+    fwrite(STDERR, "Refusing to run tests against the unitledger database.\n");
+    exit(1);
+}
+
 pest()->extend(TestCase::class)->in('Feature', 'Unit');
 
 /**

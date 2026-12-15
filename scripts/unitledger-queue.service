@@ -1,0 +1,17 @@
+[Unit]
+Description=Ductworkos queue worker
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/unitledger
+ExecStart=/usr/bin/php /var/www/unitledger/artisan queue:work --sleep=1 --tries=3 --max-time=3600
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=3600
+
+[Install]
+WantedBy=multi-user.target

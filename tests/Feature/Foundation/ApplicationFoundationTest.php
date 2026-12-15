@@ -33,6 +33,14 @@ it('does not expose a direct invoice file url', function () {
     $this->get('/storage/invoices/secret.pdf')->assertNotFound();
 });
 
+it('answers the health check without a remote stylesheet', function () {
+    $this->get('/up')
+        ->assertOk()
+        ->assertSee('ok', false)
+        ->assertDontSee('cdn.jsdelivr.net', false)
+        ->assertDontSee('fonts.bunny.net', false);
+});
+
 it('registers the company login and registration routes', function () {
     expect(Route::has('login'))->toBeTrue()
         ->and(Route::has('login.store'))->toBeTrue()

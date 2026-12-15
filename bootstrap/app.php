@@ -17,15 +17,37 @@ use App\Support\Impersonation\ImpersonationManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
+        then: function (): void {
+            PreventRequestsDuringMaintenance::except(['/up']);
+
+            Route::get('/up', function () {
+                try {
+                    Event::dispatch(new DiagnosingHealth);
+                } catch (Throwable $exception) {
+                    if (app()->hasDebugModeEnabled()) {
+                        throw $exception;
+                    }
+
+                    report($exception);
+
+                    return response('unhealthy', 500);
+                }
+
+                return response('ok', 200);
+            });
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
