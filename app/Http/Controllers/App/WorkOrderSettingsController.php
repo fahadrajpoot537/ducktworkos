@@ -23,6 +23,7 @@ use App\Support\Audit\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,7 +36,8 @@ final class WorkOrderSettingsController extends Controller
         abort_unless(
             $user->can('viewAny', WorkOrderType::class)
             || $user->can('viewAny', LaborRate::class)
-            || $user->can('viewAny', ChecklistTemplate::class),
+            || $user->can('viewAny', ChecklistTemplate::class)
+            || $user->can('billing-settings.manage'),
             403,
         );
 
@@ -66,6 +68,7 @@ final class WorkOrderSettingsController extends Controller
                 'types' => $user->can('viewAny', WorkOrderType::class),
                 'rates' => $user->can('viewAny', LaborRate::class),
                 'checklists' => $user->can('viewAny', ChecklistTemplate::class),
+                'billing' => $user->can('billing-settings.manage'),
             ],
             'types' => $types->map(fn (WorkOrderType $type): array => [
                 'ulid' => $type->ulid,
@@ -215,9 +218,24 @@ final class WorkOrderSettingsController extends Controller
         $company = $user instanceof User ? Company::query()->find($user->company_id) : null;
         abort_unless($company instanceof Company, 403);
 
-        $settings->putCompany($company, 'work_orders.tax_rate_bps', $request->integer('tax_rate_bps'));
-        $settings->putCompany($company, 'work_orders.availability_policy', $request->string('availability_policy')->toString());
-        $settings->putCompany($company, 'work_orders.notifications', $request->input('notifications'));
+        $billing = $request->exists('tax_rate_bps');
+        $mail = $request->exists('notifications');
+
+        if (! $billing && ! $mail) {
+            throw ValidationException::withMessages(['tax_rate_bps' => 'Choose the settings to save.']);
+        }
+
+        if ($billing) {
+            abort_unless($user->can('billing-settings.manage'), 403);
+            $settings->putCompany($company, 'work_orders.tax_rate_bps', $request->integer('tax_rate_bps'));
+            $settings->putCompany($company, 'work_orders.availability_policy', $request->string('availability_policy')->toString());
+        }
+
+        if ($mail) {
+            abort_unless($user->can('create', WorkOrderType::class), 403);
+            $settings->putCompany($company, 'work_orders.notifications', $request->input('notifications'));
+        }
+
         $audit->log('work_orders.settings_updated', 'Updated job settings.', $company);
 
         return back()->with('success', 'Saved.');

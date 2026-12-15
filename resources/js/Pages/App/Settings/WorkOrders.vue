@@ -11,7 +11,7 @@ import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import Switch from '@/Components/ui/Switch.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 
 type Item = { label: string; item_type: string; is_required: boolean; sort: number };
 type Template = {
@@ -25,7 +25,7 @@ type Template = {
 };
 
 const props = defineProps<{
-    abilities: { types: boolean; rates: boolean; checklists: boolean };
+    abilities: { types: boolean; rates: boolean; checklists: boolean; billing: boolean };
     types: Array<{ ulid: string; name: string; slug: string; history_event_type: string; is_active: boolean }>;
     priorities: Array<{ ulid: string; name: string; slug: string; rank: number; is_active: boolean }>;
     rates: Array<{ ulid: string; name: string; hourly_rate_cents: number; is_default: boolean; is_active: boolean }>;
@@ -64,6 +64,19 @@ const itemTypes = [
     { value: 'signature_required', label: 'Required signature' },
 ];
 
+function saveBilling(): void {
+    settings.transform((data) => ({
+        tax_rate_bps: Number(data.tax_rate_bps),
+        availability_policy: data.availability_policy,
+    })).put('/app/settings/work-orders/settings');
+}
+
+function saveNotifications(): void {
+    settings.transform((data) => ({
+        notifications: data.notifications,
+    })).put('/app/settings/work-orders/settings');
+}
+
 function saveChecklist(): void {
     if (checklist.ulid === '') {
         checklist.post('/app/settings/work-orders/checklists');
@@ -94,16 +107,20 @@ function addItem(): void {
     <h1 class="text-2xl font-semibold text-ink">Job settings</h1>
     <p class="mt-1 text-sm text-muted">Types, priorities, labor rates, checklists, tax, and availability for this company.</p>
     <SectionError>
-        <form v-if="abilities.types" class="mt-6 max-w-xl space-y-3 rounded-2xl bg-white p-5 ring-1 ring-line" @submit.prevent="settings.put('/app/settings/work-orders/settings')">
-            <h2 class="font-semibold">Tax, availability, and emails</h2>
+        <form v-if="abilities.billing" class="mt-6 max-w-xl space-y-3 rounded-2xl bg-white p-5 ring-1 ring-line" @submit.prevent="saveBilling">
+            <h2 class="font-semibold">Tax and availability</h2>
             <FormErrors :errors="settings.errors" />
             <Input id="tax_rate_bps" v-model="settings.tax_rate_bps" label="Tax rate (basis points)" :error="settings.errors.tax_rate_bps" />
             <Select id="availability_policy" v-model="settings.availability_policy" label="Availability" :options="[{ value: 'warn', label: 'Warn and save' }, { value: 'block', label: 'Block the assignment' }]" :error="settings.errors.availability_policy" />
+            <Button type="submit" :disabled="settings.processing">Save tax and availability</Button>
+        </form>
+        <form v-if="abilities.types" class="mt-6 max-w-xl space-y-3 rounded-2xl bg-white p-5 ring-1 ring-line" @submit.prevent="saveNotifications">
+            <h2 class="font-semibold">Emails</h2>
             <Switch id="job_scheduled" v-model="settings.notifications.job_scheduled" label="Email when a job is scheduled" />
             <Switch id="job_assigned" v-model="settings.notifications.job_assigned" label="Email when a job is assigned" />
             <Switch id="quote_sent" v-model="settings.notifications.quote_sent" label="Email when a quote is sent" />
             <Switch id="invoice_sent" v-model="settings.notifications.invoice_sent" label="Email when an invoice is sent" />
-            <Button type="submit" :disabled="settings.processing">Save settings</Button>
+            <Button type="submit" :disabled="settings.processing">Save emails</Button>
         </form>
 
         <section v-if="abilities.types" class="mt-8">

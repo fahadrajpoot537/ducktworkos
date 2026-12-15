@@ -35,12 +35,22 @@ it('renders job settings for an admin and rejects other roles', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('App/Settings/WorkOrders')
             ->where('abilities.types', true)
+            ->where('abilities.billing', true)
             ->where('settings.availability_policy', 'warn')
             ->has('types', WorkOrderType::query()->count())
             ->has('equipment_types'));
 
     $this->flushSession();
-    $this->actingAs($dispatcher)->get('/app/settings/work-orders')->assertOk();
+    $this->actingAs($dispatcher)->get('/app/settings/work-orders')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('abilities.billing', false)->where('abilities.types', true));
+    expect($admin->hasPermissionTo('billing-settings.manage'))->toBeTrue()
+        ->and($dispatcher->hasPermissionTo('billing-settings.manage'))->toBeFalse();
+    $this->flushSession();
+    $this->actingAs($admin)->get('/app/roles')
+        ->assertOk()
+        ->assertSee('Manage billing settings', false)
+        ->assertSee('billing-settings.manage', false);
     $this->flushSession();
     $this->actingAs($technician)->get('/app/settings/work-orders')->assertForbidden();
     $this->flushSession();
@@ -58,6 +68,8 @@ it('saves types, priorities, rates, checklists, and job settings for this compan
     [$admin, $company] = workspace();
     [$otherAdmin] = workspace();
     app(TenantContext::class)->set($company->id);
+    $dispatcher = User::factory()->forCompany($company)->create();
+    app(ProvisionCompany::class)->assign($dispatcher, RoleName::Dispatcher);
     $equipment = EquipmentType::query()->where('slug', 'rtu')->firstOrFail();
     $repair = WorkOrderType::query()->where('slug', 'repair')->firstOrFail();
 
@@ -128,6 +140,24 @@ it('saves types, priorities, rates, checklists, and job settings for this compan
         ->and($resolver->text($company, 'work_orders.availability_policy'))->toBe('block')
         ->and($resolver->booleanMap($company, 'work_orders.notifications')['job_scheduled'])->toBeFalse()
         ->and(Activity::query()->where('event', 'work_orders.settings_updated')->count())->toBe(1);
+
+    $this->flushSession();
+    $this->actingAs($dispatcher)->put('/app/settings/work-orders/settings', [
+        'tax_rate_bps' => 100,
+        'availability_policy' => 'warn',
+    ])->assertForbidden();
+    expect($resolver->integer($company, 'work_orders.tax_rate_bps'))->toBe(825);
+
+    $this->actingAs($dispatcher)->put('/app/settings/work-orders/settings', [
+        'notifications' => [
+            'job_scheduled' => true,
+            'job_assigned' => true,
+            'quote_sent' => true,
+            'invoice_sent' => true,
+        ],
+    ])->assertRedirect();
+    expect($resolver->booleanMap($company, 'work_orders.notifications')['job_scheduled'])->toBeTrue()
+        ->and($resolver->integer($company, 'work_orders.tax_rate_bps'))->toBe(825);
 
     $this->flushSession();
     $this->actingAs($otherAdmin)->put('/app/settings/work-orders/types/'.$repair->ulid, [
