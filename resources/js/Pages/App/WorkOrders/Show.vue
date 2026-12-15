@@ -105,6 +105,14 @@ const upload = useForm<{ file: File | null; kind: string; checklist_item_ulid: s
 const signature = useForm<{ file: File | null; signer_name: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, signer_name: '', checklist_item_ulid: '', client_uuid: '' });
 
 const page = usePage();
+
+function label(status: string): string {
+    return status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function money(cents: number): string {
+    return `$${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+}
 const deviceMessage = ref('');
 const pendingHere = computed(() => pendingFor(props.order.ulid));
 const pendingItems = computed(() => offlineState.items.filter((item) => item.work_order_ulid === props.order.ulid && item.status !== 'done'));
@@ -302,25 +310,31 @@ function confirmAction(): void {
 
 <template>
     <Head :title="order.number" />
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <p><Link class="text-sm font-semibold text-brand" href="/app/work-orders">Work orders</Link></p>
+    <div class="mt-2 flex flex-wrap items-start justify-between gap-4">
         <div>
-            <p class="text-sm text-slate">{{ order.number }} · {{ order.status.replaceAll('_', ' ') }}</p>
-            <h1 class="text-2xl font-semibold text-ink">{{ order.title }} <span v-if="pendingHere > 0" class="text-sm font-semibold text-amber-800">Pending sync {{ pendingHere }}</span></h1>
-            <p v-if="deviceMessage" class="mt-2 text-sm text-amber-800">{{ deviceMessage }}</p>
-            <ul v-if="pendingItems.length > 0" class="mt-2 space-y-1 text-sm text-amber-800">
-                <li v-for="item in pendingItems" :key="item.client_uuid">{{ item.type }} · Pending sync</li>
-            </ul>
-            <p class="mt-1 text-sm text-slate">{{ order.customer }} · {{ order.location }} · {{ order.type }} · {{ order.priority }}</p>
+            <p class="text-xs font-semibold uppercase tracking-[0.5px] text-brand/50">{{ order.number }}</p>
+            <h1 class="mt-1 text-2xl font-bold text-brand">{{ order.title }}</h1>
+            <span class="mt-2 block h-1 w-10 rounded-full bg-accent" />
+            <p class="mt-3 text-sm text-brand/70">{{ order.customer || 'No customer' }} · {{ order.location || 'No location' }} · {{ order.type || 'No type' }} · {{ order.priority || 'No priority' }}</p>
         </div>
-        <Link v-if="abilities.update" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white">{{ label(order.status) }}</span>
+            <Link v-if="abilities.update" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>
+        </div>
     </div>
+    <p v-if="pendingHere > 0" class="mt-4 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-brand">{{ pendingHere }} change{{ pendingHere === 1 ? '' : 's' }} saved on this phone.</p>
+    <p v-if="deviceMessage" class="mt-3 text-sm font-semibold text-brand">{{ deviceMessage }}</p>
+    <ul v-if="pendingItems.length > 0" class="mt-2 space-y-1 text-sm text-brand/70">
+        <li v-for="item in pendingItems" :key="item.client_uuid">{{ label(item.type) }} · Waiting to sync</li>
+    </ul>
 
-    <div class="mt-4 flex gap-2 overflow-x-auto">
-        <button v-for="item in tabs" :key="item.id" type="button" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="tab === item.id ? 'bg-brand text-white' : 'bg-surface text-ink ring-1 ring-line'" @click="tab = item.id">{{ item.label }}</button>
-    </div>
+    <nav class="mt-6 flex gap-2 overflow-x-auto pb-1">
+        <button v-for="item in tabs" :key="item.id" type="button" class="min-h-11 shrink-0 rounded-lg px-4 text-sm font-semibold" :class="tab === item.id ? 'bg-brand text-white' : 'bg-white text-brand'" @click="tab = item.id">{{ item.label }}</button>
+    </nav>
 
     <SectionError class="mt-6">
-        <div v-if="tab === 'overview'" class="space-y-6">
+        <div v-if="tab === 'overview'" class="space-y-6 rounded-2xl bg-white p-5 shadow-sm">
             <p v-if="order.description" class="max-w-2xl text-ink">{{ order.description }}</p>
             <p v-else class="text-sm text-slate">No description yet.</p>
             <ul class="text-sm text-slate">
@@ -406,7 +420,7 @@ function confirmAction(): void {
             <section>
                 <h2 class="font-semibold">Labor</h2>
                 <ul class="mt-2 space-y-1 text-sm">
-                    <li v-for="row in order.labor" :key="row.ulid">{{ row.minutes }} min · {{ row.technician }} · {{ row.billable ? 'Billable' : 'Not billable' }} · {{ row.hourly_rate_cents }} cents/hour</li>
+                    <li v-for="row in order.labor" :key="row.ulid">{{ row.minutes }} min · {{ row.technician }} · {{ row.billable ? 'Billable' : 'Not billable' }} · {{ money(row.hourly_rate_cents) }}/hour</li>
                     <li v-if="order.labor.length === 0" class="text-slate">No time recorded.</li>
                 </ul>
                 <form v-if="abilities.entry" class="mt-3 max-w-xl space-y-3" @submit.prevent="saveLabor">
@@ -423,7 +437,7 @@ function confirmAction(): void {
             <section>
                 <h2 class="font-semibold">Materials</h2>
                 <ul class="mt-2 space-y-1 text-sm">
-                    <li v-for="row in order.materials" :key="row.ulid">{{ row.description }} · {{ row.quantity }} · {{ row.unit_price_cents }} cents · {{ row.billable ? 'Billable' : 'Not billable' }}</li>
+                    <li v-for="row in order.materials" :key="row.ulid">{{ row.description }} · {{ row.quantity }} · {{ money(row.unit_price_cents) }} · {{ row.billable ? 'Billable' : 'Not billable' }}</li>
                     <li v-if="order.materials.length === 0" class="text-slate">No materials recorded.</li>
                 </ul>
                 <form v-if="abilities.entry" class="mt-3 max-w-xl space-y-3" @submit.prevent="saveMaterial">
@@ -480,7 +494,7 @@ function confirmAction(): void {
             <ul>
                 <li v-for="quote in order.quotes" :key="quote.ulid">
                     <Link class="font-semibold text-brand" :href="`/app/quotes/${quote.ulid}`">{{ quote.number }}</Link>
-                    · {{ quote.status }} · {{ quote.total_cents }} cents
+                    · {{ label(quote.status) }} · {{ money(quote.total_cents) }}
                 </li>
                 <li v-if="order.quotes.length === 0" class="text-slate">No quotes yet.</li>
             </ul>
@@ -488,7 +502,7 @@ function confirmAction(): void {
             <ul>
                 <li v-for="invoice in order.invoices" :key="invoice.ulid">
                     <Link class="font-semibold text-brand" :href="`/app/invoices/${invoice.ulid}`">{{ invoice.number }}</Link>
-                    · {{ invoice.status }} · {{ invoice.total_cents }} cents
+                    · {{ label(invoice.status) }} · {{ money(invoice.total_cents) }}
                 </li>
                 <li v-if="order.invoices.length === 0" class="text-slate">No invoices yet.</li>
             </ul>

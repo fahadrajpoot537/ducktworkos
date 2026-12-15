@@ -40,7 +40,7 @@ function apply(): void {
         <h1 class="text-2xl font-semibold text-ink">Quotes</h1>
         <Link v-if="can.includes('quotes.create')" href="/app/quotes/create"><Button>New quote</Button></Link>
     </div>
-    <form class="mt-4 grid gap-3 sm:grid-cols-2" @submit.prevent="apply">
+    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2" @submit.prevent="apply">
         <Select id="filter_status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses.map((status) => ({ value: status, label: status }))]" />
         <Select id="filter_customer" v-model="filters.customer" label="Customer" :options="[{ value: '', label: 'Any customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
         <div><Button type="submit" :disabled="loading">{{ loading ? 'Loading…' : 'Apply filters' }}</Button></div>

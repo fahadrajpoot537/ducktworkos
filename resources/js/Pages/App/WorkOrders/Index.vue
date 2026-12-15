@@ -58,6 +58,24 @@ function apply(): void {
     });
 }
 
+function label(status: string): string {
+    return status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function when(value: string | null): string {
+    if (value === null || value === '') {
+        return 'Unscheduled';
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+
+    return date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 function sort(column: string): void {
     filters.value.sort = column;
     filters.value.direction = filters.value.sort === column && filters.value.direction === 'asc' ? 'desc' : 'asc';
@@ -71,7 +89,7 @@ function sort(column: string): void {
         <h1 class="text-2xl font-semibold text-ink">Work orders</h1>
         <Link v-if="can.includes('work-orders.create')" href="/app/work-orders/create"><Button>New job</Button></Link>
     </div>
-    <form class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
+    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
         <Input id="search" v-model="filters.search" label="Search" />
         <Select id="filter_status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses.map((status) => ({ value: status, label: status.replaceAll('_', ' ') }))]" />
         <Select id="filter_technician" v-model="filters.technician" label="Technician" :options="[{ value: '', label: 'Any technician' }, ...technicians.map((row) => ({ value: row.ulid, label: row.name }))]" />
@@ -99,8 +117,8 @@ function sort(column: string): void {
                         <td class="px-4 py-3"><Link class="font-semibold text-brand" :href="`/app/work-orders/${order.ulid}`">{{ order.number }}</Link></td>
                         <td class="px-4 py-3">{{ order.title }}<p class="text-slate">{{ order.type }} · {{ order.priority }}</p></td>
                         <td class="px-4 py-3">{{ order.customer }}</td>
-                        <td class="px-4 py-3">{{ order.status.replaceAll('_', ' ') }}</td>
-                        <td class="px-4 py-3">{{ order.scheduled_start_at ?? 'Unscheduled' }}</td>
+                        <td class="px-4 py-3">{{ label(order.status) }}</td>
+                        <td class="px-4 py-3">{{ when(order.scheduled_start_at) }}</td>
                     </tr>
                     <tr v-if="orders.data.length === 0">
                         <td class="px-4 py-8 text-slate" colspan="5">No jobs match these filters.</td>

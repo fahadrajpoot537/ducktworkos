@@ -39,7 +39,7 @@ watch(query, (value) => {
 </script>
 
 <template>
-    <div class="min-w-0 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+    <div class="min-w-0 overflow-hidden rounded-xl bg-white shadow-sm">
         <div class="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center">
             <label class="relative block min-w-0 flex-1 text-sm">
                 <span class="sr-only">Search</span>
@@ -69,9 +69,9 @@ watch(query, (value) => {
         </ul>
         <div class="hidden max-w-full overflow-x-auto md:block">
             <table class="w-full min-w-[40rem] text-left text-sm">
-                <thead class="bg-[#f7faff] text-[11px] tracking-wide text-slate-500 uppercase">
-                    <tr>
-                        <th v-for="column in columns" :key="column.key" class="px-4 py-3 font-semibold">{{ column.label }}</th>
+                <thead class="text-[10px] tracking-[0.5px] text-brand/60 uppercase">
+                    <tr class="border-b border-brand/10">
+                        <th v-for="column in columns" :key="column.key" class="px-4 py-2.5 font-bold">{{ column.label }}</th>
                         <th class="px-4 py-3 font-semibold"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
@@ -79,7 +79,7 @@ watch(query, (value) => {
                     <tr v-if="rows.length === 0">
                         <td :colspan="columns.length + 1" class="px-4 py-14 text-center text-slate-400">Nothing here yet.</td>
                     </tr>
-                    <tr v-for="(row, index) in rows" :key="String(row.ulid ?? index)" class="border-t border-slate-100">
+                    <tr v-for="(row, index) in rows" :key="String(row.ulid ?? index)" class="border-t border-brand/10">
                         <td v-for="column in columns" :key="column.key" class="px-4 py-3 text-[#0b1b4a]">
                             <slot :name="`cell-${column.key}`" :row="row" :value="row[column.key]">{{ row[column.key] ?? '—' }}</slot>
                         </td>

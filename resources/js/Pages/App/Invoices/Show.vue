@@ -17,21 +17,29 @@ const props = defineProps<{
         number: string;
         status: string;
         customer: string | null;
+        customer_email: string | null;
+        billing: string[];
+        work_order: { ulid: string; number: string; title: string } | null;
         subtotal_cents: number;
         tax_cents: number;
         total_cents: number;
         amount_paid_cents: number;
+        balance_cents: number;
         currency: string;
         void_reason: string | null;
         issued_at: string | null;
+        due_at: string | null;
         items: { description: string; quantity: string; unit_price_cents: number; line_total_cents: number }[];
         payments: { amount_cents: number; method: string; reference: string | null }[];
     };
 }>();
 
-const can = computed(() => usePage().props.auth.can);
+const page = usePage();
+const can = computed(() => page.props.auth.can);
+const company = computed(() => page.props.auth.user?.company_name ?? 'Company');
+const mark = computed(() => company.value.split(' ').filter((part) => part !== '').slice(0, 2).map((part) => part.slice(0, 1).toUpperCase()).join(''));
 const draft = computed(() => props.invoice.status === 'draft');
-const open = computed(() => props.invoice.status !== 'void' && props.invoice.status !== 'paid');
+const payable = computed(() => props.invoice.status === 'sent' || props.invoice.status === 'partially_paid');
 const editor = useForm({
     lines: props.invoice.items.map((item) => ({
         description: item.description,
@@ -44,7 +52,8 @@ const voidForm = useForm({ reason: '' });
 
 function money(cents: number): string {
     const abs = Math.abs(cents);
-    return `$${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+
+    return `$${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')}`;
 }
 
 function saveLines(): void {
@@ -62,71 +71,171 @@ function recordPayment(): void {
 function voidInvoice(): void {
     voidForm.post(`/app/invoices/${props.invoice.ulid}/void`);
 }
+
+function statusClass(status: string): string {
+    if (status === 'paid') {
+        return 'bg-brand text-white';
+    }
+
+    if (status === 'partially_paid') {
+        return 'bg-accent font-semibold text-brand';
+    }
+
+    return 'border border-brand/25 text-brand';
+}
 </script>
 
 <template>
     <Head :title="invoice.number" />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <Link class="text-sm font-semibold text-brand" href="/app/invoices">Invoices</Link>
-            <h1 class="text-2xl font-semibold text-ink">{{ invoice.number }}</h1>
-            <p class="text-slate">{{ invoice.customer }} · {{ invoice.status.replaceAll('_', ' ') }}</p>
+    <div class="mx-auto flex max-w-[1440px] flex-col gap-6">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <Link class="block text-[11px] font-semibold text-brand underline" href="/app/invoices">Invoices</Link>
+                <h1 class="mt-1 inline-block border-b-4 border-accent pb-0.5 text-2xl font-bold text-brand">{{ invoice.number }}</h1>
+                <p class="mt-1.5 text-xs text-brand/70">{{ invoice.customer }} · <span class="capitalize">{{ invoice.status.replaceAll('_', ' ') }}</span></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a v-if="can.includes('service-invoices.view')" :href="`/app/invoices/${invoice.ulid}/pdf`"><Button type="button" variant="ghost">Download PDF</Button></a>
+                <Button v-if="draft && can.includes('service-invoices.send')" type="button" @click="send">Send</Button>
+            </div>
         </div>
-        <a v-if="can.includes('service-invoices.view')" class="inline-flex" :href="`/app/invoices/${invoice.ulid}/pdf`"><Button type="button">Download PDF</Button></a>
+
+        <SectionError>
+            <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+                <article class="rounded-xl bg-white p-5 shadow-sm">
+                    <div class="border-b border-brand/10 pb-4">
+                        <h2 class="text-sm font-bold text-brand">Invoice preview</h2>
+                        <p class="text-[11px] text-brand/60">{{ invoice.number }}</p>
+                    </div>
+                    <div class="mt-4 rounded-xl border border-brand/15 p-6">
+                        <div class="flex flex-wrap items-start justify-between gap-4">
+                            <div class="flex items-center gap-3">
+                                <span class="grid size-9 place-items-center rounded-lg bg-accent text-xs font-bold text-brand">{{ mark }}</span>
+                                <div>
+                                    <p class="text-sm font-bold text-brand">{{ company }}</p>
+                                    <p class="text-[10px] text-brand/60">Service invoice</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-lg font-bold tracking-wide text-brand">INVOICE</p>
+                                <p class="text-[11px] font-medium text-brand/70">{{ invoice.number }}</p>
+                            </div>
+                        </div>
+                        <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div>
+                                <p class="text-[11px] font-semibold text-brand">Bill to</p>
+                                <p class="mt-1 text-[11px] text-brand/80">{{ invoice.customer ?? 'Customer' }}</p>
+                                <p v-for="line in invoice.billing" :key="line" class="text-[11px] text-brand/60">{{ line }}</p>
+                                <p v-if="invoice.customer_email" class="text-[11px] text-brand/60">{{ invoice.customer_email }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-semibold text-brand">Work order</p>
+                                <Link v-if="invoice.work_order" class="mt-1 block text-[11px] text-brand/80 underline" :href="`/app/work-orders/${invoice.work_order.ulid}`">{{ invoice.work_order.number }}</Link>
+                                <p v-else class="mt-1 text-[11px] text-brand/60">—</p>
+                                <p v-if="invoice.work_order" class="text-[11px] text-brand/60">{{ invoice.work_order.title }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-semibold text-brand">Issued</p>
+                                <p class="mt-1 text-[11px] text-brand/80">{{ invoice.issued_at ?? 'Not issued' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-semibold text-brand">Due</p>
+                                <p class="mt-1 text-[11px] text-brand/80">{{ invoice.due_at ?? '—' }}</p>
+                            </div>
+                        </div>
+                        <div class="mt-4 overflow-x-auto">
+                            <table class="min-w-full text-left text-xs">
+                                <thead>
+                                    <tr class="bg-brand text-[10px] font-bold tracking-[0.5px] text-white uppercase">
+                                        <th class="rounded-l px-3 py-2">Description</th>
+                                        <th class="px-3 py-2 text-right">Qty</th>
+                                        <th class="px-3 py-2 text-right">Rate</th>
+                                        <th class="rounded-r px-3 py-2 text-right">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="item in invoice.items" :key="item.description" class="border-t border-brand/10">
+                                        <td class="px-3 py-2.5 text-brand">{{ item.description }}</td>
+                                        <td class="px-3 py-2.5 text-right text-brand/80">{{ item.quantity }}</td>
+                                        <td class="px-3 py-2.5 text-right text-brand/80">{{ money(item.unit_price_cents) }}</td>
+                                        <td class="px-3 py-2.5 text-right font-medium text-brand">{{ money(item.line_total_cents) }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 ml-auto w-full max-w-60 space-y-1.5 text-xs">
+                            <p class="flex justify-between text-brand/70"><span>Subtotal</span><span>{{ money(invoice.subtotal_cents) }}</span></p>
+                            <p class="flex justify-between text-brand/70"><span>Tax</span><span>{{ money(invoice.tax_cents) }}</span></p>
+                            <p class="flex justify-between text-brand/70"><span>Paid</span><span>{{ money(invoice.amount_paid_cents) }}</span></p>
+                            <p class="flex justify-between rounded-lg bg-accent px-3 py-1.5 font-bold text-brand"><span>Balance due</span><span>{{ money(invoice.balance_cents) }}</span></p>
+                        </div>
+                        <p v-if="invoice.void_reason" class="mt-4 rounded-lg bg-canvas px-3 py-3 text-[11px] font-semibold text-brand">Voided: {{ invoice.void_reason }}</p>
+                    </div>
+                </article>
+
+                <div class="space-y-5">
+                    <section class="rounded-xl bg-white p-5 shadow-sm">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 class="text-sm font-bold text-brand">{{ invoice.number }}</h2>
+                                <p class="text-[11px] text-brand/60">{{ invoice.customer }}</p>
+                            </div>
+                            <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold capitalize" :class="statusClass(invoice.status)">{{ invoice.status.replaceAll('_', ' ') }}</span>
+                        </div>
+                        <div class="mt-4 grid grid-cols-3 gap-2">
+                            <div class="rounded-lg bg-canvas px-2.5 py-2">
+                                <p class="text-[9px] font-semibold tracking-wide text-brand/60 uppercase">Balance</p>
+                                <p class="text-sm font-bold text-brand">{{ money(invoice.balance_cents) }}</p>
+                            </div>
+                            <div class="rounded-lg bg-canvas px-2.5 py-2">
+                                <p class="text-[9px] font-semibold tracking-wide text-brand/60 uppercase">Paid</p>
+                                <p class="text-sm font-bold text-brand">{{ money(invoice.amount_paid_cents) }}</p>
+                            </div>
+                            <div class="rounded-lg bg-canvas px-2.5 py-2">
+                                <p class="text-[9px] font-semibold tracking-wide text-brand/60 uppercase">Total</p>
+                                <p class="text-sm font-bold text-brand">{{ money(invoice.total_cents) }}</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <form v-if="draft && can.includes('service-invoices.create')" class="space-y-3 rounded-xl bg-white p-5 shadow-sm" @submit.prevent="saveLines">
+                        <h2 class="text-sm font-bold text-brand">Edit draft</h2>
+                        <div v-for="(line, index) in editor.lines" :key="index" class="grid gap-3">
+                            <Input :id="`line_description_${index}`" v-model="line.description" label="Description" :error="editor.errors[`lines.${index}.description`]" />
+                            <Input :id="`line_quantity_${index}`" v-model="line.quantity" label="Quantity" :error="editor.errors[`lines.${index}.quantity`]" />
+                            <Input :id="`line_price_${index}`" v-model.number="line.unit_price_cents" type="number" label="Unit price (cents)" :error="editor.errors[`lines.${index}.unit_price_cents`]" />
+                        </div>
+                        <Button type="submit" :disabled="editor.processing">Save draft</Button>
+                    </form>
+
+                    <form v-if="payable && can.includes('service-invoices.record-payment')" class="space-y-3 rounded-xl bg-white p-5 shadow-sm" @submit.prevent="recordPayment">
+                        <h2 class="border-b border-brand/10 pb-3 text-sm font-bold text-brand">Payment</h2>
+                        <p class="text-[10px] font-semibold tracking-wide text-brand/50 uppercase">Balance due</p>
+                        <p class="text-2xl font-bold text-brand">{{ money(invoice.balance_cents) }}</p>
+                        <Input id="amount_cents" v-model="payment.amount_cents" type="number" label="Amount (cents)" :error="payment.errors.amount_cents" />
+                        <Input id="method" v-model="payment.method" label="Method" :error="payment.errors.method" />
+                        <Input id="reference" v-model="payment.reference" label="Reference" :error="payment.errors.reference" />
+                        <p v-if="payment.errors.invoice" class="text-sm text-red-700">{{ payment.errors.invoice }}</p>
+                        <Button type="submit" :disabled="payment.processing">Record payment</Button>
+                    </form>
+
+                    <section v-if="invoice.payments.length > 0" class="rounded-xl bg-white p-5 shadow-sm">
+                        <h2 class="border-b border-brand/10 pb-3 text-sm font-bold text-brand">Payments</h2>
+                        <ul class="mt-3 space-y-2 text-xs">
+                            <li v-for="(row, index) in invoice.payments" :key="index" class="flex justify-between gap-3 text-brand">
+                                <span class="capitalize">{{ row.method }}<span v-if="row.reference"> · {{ row.reference }}</span></span>
+                                <span class="font-bold">{{ money(row.amount_cents) }}</span>
+                            </li>
+                        </ul>
+                    </section>
+
+                    <form v-if="invoice.status !== 'void' && can.includes('service-invoices.void')" class="space-y-3 rounded-xl bg-white p-5 shadow-sm" @submit.prevent="voidInvoice">
+                        <h2 class="text-sm font-bold text-brand">Void</h2>
+                        <Input id="void_reason" v-model="voidForm.reason" label="Reason" :error="voidForm.errors.reason" />
+                        <Button type="submit" variant="danger" :disabled="voidForm.processing">Void invoice</Button>
+                    </form>
+                </div>
+            </div>
+        </SectionError>
     </div>
-    <SectionError class="mt-6 space-y-6">
-        <div class="overflow-x-auto rounded-xl bg-white ring-1 ring-line">
-            <table class="min-w-full text-sm">
-                <thead>
-                    <tr class="text-left text-slate">
-                        <th class="px-4 py-3">Description</th>
-                        <th class="px-4 py-3">Qty</th>
-                        <th class="px-4 py-3">Price</th>
-                        <th class="px-4 py-3">Amount</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="item in invoice.items" :key="item.description" class="border-t border-line">
-                        <td class="px-4 py-3">{{ item.description }}</td>
-                        <td class="px-4 py-3">{{ item.quantity }}</td>
-                        <td class="px-4 py-3">{{ money(item.unit_price_cents) }}</td>
-                        <td class="px-4 py-3">{{ money(item.line_total_cents) }}</td>
-                    </tr>
-                </tbody>
-            </table>
-            <div class="space-y-1 px-4 py-3 text-right text-sm">
-                <p>Subtotal {{ money(invoice.subtotal_cents) }}</p>
-                <p>Tax {{ money(invoice.tax_cents) }}</p>
-                <p class="font-semibold">Total {{ money(invoice.total_cents) }}</p>
-                <p>Paid {{ money(invoice.amount_paid_cents) }}</p>
-            </div>
-        </div>
-        <form v-if="draft && can.includes('service-invoices.create')" class="space-y-3 rounded-xl bg-white p-4 ring-1 ring-line" @submit.prevent="saveLines">
-            <h2 class="font-semibold text-ink">Edit draft</h2>
-            <div v-for="(line, index) in editor.lines" :key="index" class="grid gap-3 sm:grid-cols-3">
-                <Input :id="`line_description_${index}`" v-model="line.description" label="Description" :error="editor.errors[`lines.${index}.description`]" />
-                <Input :id="`line_quantity_${index}`" v-model="line.quantity" label="Quantity" :error="editor.errors[`lines.${index}.quantity`]" />
-                <Input :id="`line_price_${index}`" v-model.number="line.unit_price_cents" type="number" label="Unit price (cents)" :error="editor.errors[`lines.${index}.unit_price_cents`]" />
-            </div>
-            <Button type="submit" :disabled="editor.processing">Save draft</Button>
-        </form>
-        <div v-if="draft && can.includes('service-invoices.send')">
-            <Button type="button" @click="send">Send invoice</Button>
-        </div>
-        <form v-if="open && can.includes('service-invoices.record-payment')" class="grid gap-3 rounded-xl bg-white p-4 ring-1 ring-line sm:grid-cols-3" @submit.prevent="recordPayment">
-            <Input id="amount_cents" v-model="payment.amount_cents" type="number" label="Amount (cents)" :error="payment.errors.amount_cents" />
-            <Input id="method" v-model="payment.method" label="Method" :error="payment.errors.method" />
-            <Input id="reference" v-model="payment.reference" label="Reference" :error="payment.errors.reference" />
-            <p v-if="payment.errors.invoice" class="text-sm text-red-700 sm:col-span-3">{{ payment.errors.invoice }}</p>
-            <div class="sm:col-span-3"><Button type="submit" :disabled="payment.processing">Record payment</Button></div>
-        </form>
-        <ul v-if="invoice.payments.length > 0" class="text-sm">
-            <li v-for="(row, index) in invoice.payments" :key="index">{{ money(row.amount_cents) }} · {{ row.method }}<span v-if="row.reference"> · {{ row.reference }}</span></li>
-        </ul>
-        <form v-if="invoice.status !== 'void' && can.includes('service-invoices.void')" class="grid gap-3 rounded-xl bg-white p-4 ring-1 ring-line" @submit.prevent="voidInvoice">
-            <Input id="void_reason" v-model="voidForm.reason" label="Void reason" :error="voidForm.errors.reason" />
-            <Button type="submit" :disabled="voidForm.processing">Void invoice</Button>
-        </form>
-        <p v-if="invoice.void_reason" class="text-sm text-slate">Voided: {{ invoice.void_reason }}</p>
-    </SectionError>
 </template>

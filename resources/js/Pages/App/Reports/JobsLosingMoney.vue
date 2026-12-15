@@ -34,7 +34,7 @@ function apply(): void {
     <Head title="Jobs losing money" />
     <h1 class="text-2xl font-semibold text-ink">Jobs losing money</h1>
     <p class="mt-2 text-sm text-slate-500">Work orders and projects whose cost is higher than the billed amount, or the contract value when nothing has been billed. Sorted by the largest loss.</p>
-    <form class="mt-4 grid gap-3 sm:grid-cols-3" @submit.prevent="apply">
+    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-3" @submit.prevent="apply">
         <Select id="losing-kind" v-model="filters.kind" label="Kind" :options="[{ value: '', label: 'Jobs and projects' }, { value: 'work_order', label: 'Work orders' }, { value: 'project', label: 'Projects' }]" />
         <Select id="losing-customer" v-model="filters.customer" label="Customer" :options="[{ value: '', label: 'Any customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
         <div class="flex items-end"><Button type="submit">Apply filters</Button></div>

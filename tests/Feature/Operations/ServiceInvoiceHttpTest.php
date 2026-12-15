@@ -75,7 +75,7 @@ it('invoices a completed job in cents, then sends, pays, and prints through the 
             ->where('work_orders.0.ulid', $order->ulid)
             ->has('customers'));
 
-    assertQueryCount(10, function () use ($admin): void {
+    assertQueryCount(13, function () use ($admin): void {
         $this->actingAs($admin)->get('/app/invoices')->assertOk();
     });
 

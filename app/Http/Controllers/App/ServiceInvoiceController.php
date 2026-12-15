@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
+use App\Enums\ServiceInvoiceStatus;
 use App\Enums\WorkOrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\ServiceInvoiceGenerateRequest;
@@ -21,6 +22,8 @@ use App\Services\Operations\CommercialDocuments;
 use App\Services\Operations\CompanyNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -43,7 +46,7 @@ final class ServiceInvoiceController extends Controller
         $to = $request->string('date_to')->toString();
 
         $invoices = ServiceInvoice::query()
-            ->select(['id', 'ulid', 'number', 'status', 'customer_id', 'total_cents', 'amount_paid_cents', 'issued_at'])
+            ->select(['id', 'ulid', 'number', 'status', 'customer_id', 'total_cents', 'amount_paid_cents', 'issued_at', 'due_at'])
             ->with(['customer:id,name'])
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($customer !== '', function ($query) use ($customer): void {
@@ -56,6 +59,8 @@ final class ServiceInvoiceController extends Controller
             ->paginate(25)
             ->withQueryString();
 
+        $customers = Customer::query()->orderBy('name')->get(['id', 'ulid', 'name']);
+
         return Inertia::render('App/Invoices/Index', [
             'invoices' => $invoices->through(fn (ServiceInvoice $invoice): array => [
                 'ulid' => $invoice->ulid,
@@ -64,15 +69,21 @@ final class ServiceInvoiceController extends Controller
                 'customer' => $invoice->customer?->name,
                 'total_cents' => $invoice->total_cents,
                 'amount_paid_cents' => $invoice->amount_paid_cents,
+                'balance_cents' => $invoice->total_cents - $invoice->amount_paid_cents,
                 'issued_at' => $invoice->issued_at?->toDateString(),
+                'due_at' => $invoice->due_at?->toDateString(),
             ]),
+            'summary' => $this->summary($customers),
             'filters' => [
                 'status' => $status,
                 'customer' => $customer,
                 'date_from' => $from,
                 'date_to' => $to,
             ],
-            'customers' => Customer::query()->orderBy('name')->get(['ulid', 'name']),
+            'customers' => $customers->map(fn (Customer $customer): array => [
+                'ulid' => $customer->ulid,
+                'name' => $customer->name,
+            ])->values(),
             'work_orders' => $request->user()?->can('create', ServiceInvoice::class)
                 ? WorkOrder::query()->where('status', WorkOrderStatus::Completed)->orderByDesc('id')->limit(50)->get(['ulid', 'number', 'title'])
                 : [],
@@ -97,19 +108,32 @@ final class ServiceInvoiceController extends Controller
             'payments:id,service_invoice_id,amount_cents,method,reference,created_at',
         ]);
 
+        $orderId = $serviceInvoice->getAttribute('work_order_id');
+        $order = is_numeric($orderId) ? WorkOrder::query()->find((int) $orderId) : null;
+
         return Inertia::render('App/Invoices/Show', [
             'invoice' => [
                 'ulid' => $serviceInvoice->ulid,
                 'number' => $serviceInvoice->number,
                 'status' => $serviceInvoice->status->value,
                 'customer' => $serviceInvoice->customer?->name,
+                'customer_email' => $this->text($serviceInvoice->customer?->getAttribute('billing_email'))
+                    ?? $this->text($serviceInvoice->customer?->getAttribute('email')),
+                'billing' => $this->billingLines($serviceInvoice),
+                'work_order' => $order instanceof WorkOrder ? [
+                    'ulid' => $order->ulid,
+                    'number' => $order->number,
+                    'title' => $order->title,
+                ] : null,
                 'subtotal_cents' => $serviceInvoice->subtotal_cents,
                 'tax_cents' => $serviceInvoice->tax_cents,
                 'total_cents' => $serviceInvoice->total_cents,
                 'amount_paid_cents' => $serviceInvoice->amount_paid_cents,
+                'balance_cents' => $serviceInvoice->total_cents - $serviceInvoice->amount_paid_cents,
                 'currency' => $serviceInvoice->currency,
                 'void_reason' => $serviceInvoice->void_reason,
-                'issued_at' => $serviceInvoice->issued_at?->toIso8601String(),
+                'issued_at' => $serviceInvoice->issued_at?->toDateString(),
+                'due_at' => $serviceInvoice->due_at?->toDateString(),
                 'items' => $serviceInvoice->items->map(fn (ServiceInvoiceItem $item): array => [
                     'description' => $item->description,
                     'quantity' => (string) $item->quantity,
@@ -215,5 +239,114 @@ final class ServiceInvoiceController extends Controller
             'Content-Type' => 'application/pdf',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /**
+     * @param  Collection<int, Customer>  $customers
+     * @return array{outstanding_cents: int, overdue_cents: int, paid_month_cents: int, average_days: int|null, drafts: int, counts: array<string, int>, customers: list<array{name: string, open_count: int, balance_cents: int, overdue_cents: int}>}
+     */
+    private function summary(Collection $customers): array
+    {
+        $today = now()->toDateString();
+        $totals = ServiceInvoice::query()->selectRaw(
+            "COALESCE(SUM(CASE WHEN status IN ('sent', 'partially_paid') THEN total_cents - amount_paid_cents ELSE 0 END), 0) as outstanding_cents,
+            COALESCE(SUM(CASE WHEN status IN ('sent', 'partially_paid') AND due_at IS NOT NULL AND due_at < ? THEN total_cents - amount_paid_cents ELSE 0 END), 0) as overdue_cents,
+            COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) as drafts,
+            COUNT(*) as all_count,
+            COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) as draft_count,
+            COALESCE(SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END), 0) as sent_count,
+            COALESCE(SUM(CASE WHEN status = 'partially_paid' THEN 1 ELSE 0 END), 0) as partial_count,
+            COALESCE(SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END), 0) as paid_count,
+            COALESCE(SUM(CASE WHEN status = 'void' THEN 1 ELSE 0 END), 0) as void_count",
+            [$today],
+        )->first();
+
+        $start = now()->startOfMonth()->toDateTimeString();
+        $diff = DB::connection()->getDriverName() === 'sqlite'
+            ? 'julianday(service_payments.created_at) - julianday(service_invoices.issued_at)'
+            : 'DATEDIFF(service_payments.created_at, service_invoices.issued_at)';
+        $payments = ServicePayment::query()
+            ->join('service_invoices', function ($join): void {
+                $join->on('service_invoices.id', '=', 'service_payments.service_invoice_id')
+                    ->on('service_invoices.company_id', '=', 'service_payments.company_id');
+            })
+            ->whereNull('service_invoices.deleted_at')
+            ->selectRaw(
+                "COALESCE(SUM(CASE WHEN service_payments.created_at >= ? THEN service_payments.amount_cents ELSE 0 END), 0) as paid_month_cents,
+                AVG(CASE WHEN service_invoices.issued_at IS NOT NULL THEN {$diff} END) as average_days",
+                [$start],
+            )
+            ->first();
+
+        $names = $customers->mapWithKeys(fn (Customer $customer): array => [(int) $customer->getAttribute('id') => $customer->name]);
+        $open = ServiceInvoice::query()
+            ->whereIn('status', [ServiceInvoiceStatus::Sent, ServiceInvoiceStatus::PartiallyPaid])
+            ->selectRaw(
+                'customer_id, COUNT(*) as open_count, COALESCE(SUM(total_cents - amount_paid_cents), 0) as balance_cents, COALESCE(SUM(CASE WHEN due_at IS NOT NULL AND due_at < ? THEN total_cents - amount_paid_cents ELSE 0 END), 0) as overdue_cents',
+                [$today],
+            )
+            ->groupBy('customer_id')
+            ->orderByDesc('balance_cents')
+            ->limit(6)
+            ->get();
+
+        $days = $payments?->getAttribute('average_days');
+
+        return [
+            'outstanding_cents' => (int) ($totals?->getAttribute('outstanding_cents') ?? 0),
+            'overdue_cents' => (int) ($totals?->getAttribute('overdue_cents') ?? 0),
+            'paid_month_cents' => (int) ($payments?->getAttribute('paid_month_cents') ?? 0),
+            'average_days' => is_numeric($days) ? (int) round((float) $days) : null,
+            'drafts' => (int) ($totals?->getAttribute('drafts') ?? 0),
+            'counts' => [
+                'all' => (int) ($totals?->getAttribute('all_count') ?? 0),
+                'draft' => (int) ($totals?->getAttribute('draft_count') ?? 0),
+                'sent' => (int) ($totals?->getAttribute('sent_count') ?? 0),
+                'partially_paid' => (int) ($totals?->getAttribute('partial_count') ?? 0),
+                'paid' => (int) ($totals?->getAttribute('paid_count') ?? 0),
+                'void' => (int) ($totals?->getAttribute('void_count') ?? 0),
+            ],
+            'customers' => array_values($open->map(function (ServiceInvoice $invoice) use ($names): array {
+                $customerId = $invoice->getAttribute('customer_id');
+
+                return [
+                    'name' => is_numeric($customerId) ? (string) ($names[(int) $customerId] ?? 'Customer') : 'Customer',
+                    'open_count' => (int) $invoice->getAttribute('open_count'),
+                    'balance_cents' => (int) $invoice->getAttribute('balance_cents'),
+                    'overdue_cents' => (int) $invoice->getAttribute('overdue_cents'),
+                ];
+            })->all()),
+        ];
+    }
+
+    private function text(mixed $value): ?string
+    {
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function billingLines(ServiceInvoice $invoice): array
+    {
+        $name = $this->text($invoice->getAttribute('billing_name'));
+        $customer = $invoice->customer?->name;
+
+        return array_values(array_filter([
+            $name !== null && $name !== $customer ? $name : null,
+            $this->text($invoice->getAttribute('billing_line_1')),
+            $this->place($invoice),
+        ]));
+    }
+
+    private function place(ServiceInvoice $invoice): ?string
+    {
+        $parts = array_values(array_filter([
+            $this->text($invoice->getAttribute('billing_city')),
+            $this->text($invoice->getAttribute('billing_region')),
+            $this->text($invoice->getAttribute('billing_postal_code')),
+        ]));
+
+        return $parts === [] ? null : implode(', ', $parts);
     }
 }

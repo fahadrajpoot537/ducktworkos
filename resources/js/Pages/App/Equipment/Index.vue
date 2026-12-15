@@ -72,7 +72,7 @@ function apply(name: string, value: string): void {
             <Link v-if="can.includes('equipment.create')" href="/app/equipment/create"><Button>Add equipment</Button></Link>
         </div>
     </div>
-    <div class="mt-4 flex flex-wrap gap-2">
+    <div class="mt-6 mb-16 flex flex-wrap gap-2 rounded-2xl bg-white p-4 shadow-sm">
         <select class="rounded-lg border border-line bg-surface px-3 py-2 text-sm" :value="filters.status" @change="apply('status', ($event.target as HTMLSelectElement).value)">
             <option value="">Any status</option>
             <option value="active">Active</option>
@@ -95,7 +95,7 @@ function apply(name: string, value: string): void {
             <option value="none">No warranty</option>
         </select>
     </div>
-    <DataTable class="mt-4" :columns="columns" :rows="equipment.data" :search="filters.search" :links="equipment.links" :only="['equipment', 'filters']">
+    <DataTable :columns="columns" :rows="equipment.data" :search="filters.search" :links="equipment.links" :only="['equipment', 'filters']">
         <template #actions="{ row }">
             <label class="mr-3 text-xs text-muted"><input type="checkbox" class="mr-1" :checked="selected.includes(String(row.ulid))" @change="toggle(String(row.ulid))">Label</label>
             <Link :href="`/app/equipment/${row.ulid}`" class="font-semibold text-brand">Open</Link>

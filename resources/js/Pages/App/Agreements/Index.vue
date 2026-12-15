@@ -55,7 +55,7 @@ function apply(): void {
         </div>
         <Link v-if="can.includes('agreements.create')" href="/app/agreements/create"><Button>New agreement</Button></Link>
     </div>
-    <form class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
+    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
         <Select id="agreement-status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses]" />
         <Select id="agreement-customer" v-model="filters.customer" label="Customer" :options="[{ value: '', label: 'Any customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
         <Select id="agreement-window" v-model="filters.window" label="Renewal window" :options="[{ value: '', label: 'Any date' }, ...windows]" />
