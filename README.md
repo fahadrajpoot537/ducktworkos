@@ -243,7 +243,35 @@ A company can override the warranty window with company setting `equipment.warra
 | Job or mail | When |
 | --- | --- |
 | `GenerateEquipmentThumbnail` | After an image upload |
-| `BillingNotice` | Trial, invoice, and overdue mail |
+| `BillingNotice` | Trial, invoice, overdue, and suspended mail |
+
+## Email
+
+Queued mail waits in Redis until `php artisan queue:work` is running. The web request does not deliver it. A status of **Queued** means the job was accepted. **Sent** means the transport accepted it. **Email could not be sent. Resend.** means the job failed after three tries (15 seconds, then 1 minute, then 3 minutes).
+
+| Email | When it fires | How it is sent |
+| --- | --- | --- |
+| User invitation and resend | An admin invites or resends | Queued `InvitationMail`. The users page says queued, sent, or the resend failure. |
+| Email verification | Registration and a verification resend | Queued `QueuedVerifyEmail` |
+| Password reset | The forgot-password form | Queued `QueuedResetPassword` |
+| Two-factor | Never. The second factor is an authenticator code, not an email. | |
+| Trial ending | `subscriptions:advance`, once per subscription | Queued `BillingNotice` |
+| Invoice created | `billing:generate` or the trial ending, once per invoice | Queued `BillingNotice` |
+| Payment overdue | `billing:generate`, once per invoice | Queued `BillingNotice` |
+| Workspace suspended | `subscriptions:advance`, once per suspension reason | Queued `BillingNotice` |
+| Job scheduled | A job is scheduled and the company toggle is on | Queued `FieldNotice` |
+| Job assigned | A job is assigned and the company toggle is on | Queued `FieldNotice` |
+| Quote sent | A quote is sent, once per token | Queued `QuoteMail` |
+| Service invoice sent | An invoice is sent, with the PDF attached | Queued `ServiceInvoiceMail` |
+| Agreement renewal | `agreements:send-reminders`, once per agreement and offset | Queued `FieldNotice` |
+| Over-budget alert | A project cost crosses the threshold. Exactly the threshold is not over. One email per crossing. | Queued `FieldNotice` |
+| Company welcome | Registration | Queued `CompanyWelcomeMail` |
+
+`php artisan mail:test you@example.com` sends one message immediately and prints the mailer name and from address. It does not print passwords. Super Admin → Platform settings shows the mailer, from address, queue connection, failed jobs and failed notifications for the last 7 days, and a test button limited to 5 sends an hour. The send is audited.
+
+Local Mailpit: `MAIL_MAILER=smtp`, host `127.0.0.1`, port `1025`, no username or password. Open `http://127.0.0.1:8025`. Mailtrap uses host `sandbox.smtp.mailtrap.io` and port `2525` with the inbox username and password. Production can use SMTP (`MAIL_SCHEME=smtps`, port `465`) or Resend's SMTP host `smtp.resend.com` on port `587`. See `.env.example`.
+
+Failed queue jobs are in the `failed_jobs` table (`php artisan queue:failed`). Invitation failures are on the users page. Other product mail records a row in `company_notifications` or `notification_logs` with status `failed`.
 
 ## Security
 

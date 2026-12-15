@@ -98,6 +98,12 @@ final class ConfigureRateLimiters
             return Limit::perMinute(10)->by((string) $request->ip());
         });
 
+        RateLimiter::for('mail-test', function (Request $request): Limit {
+            $actor = $request->user()?->getAuthIdentifier() ?? $request->ip();
+
+            return Limit::perHour(5)->by((string) $actor);
+        });
+
         RateLimiter::for('app', function (Request $request): Limit {
             $actor = $request->user()?->getAuthIdentifier() ?? $request->ip();
 

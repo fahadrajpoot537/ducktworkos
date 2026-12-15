@@ -72,11 +72,13 @@ final class SendAgreementReminders extends Command
                                     continue;
                                 }
 
-                                Mail::to($customer->email)->queue(new FieldNotice(
+                                $mail = new FieldNotice(
                                     'Agreement '.$agreement->number.' renewal',
                                     $text,
                                     'Agreement '.$agreement->number.' renews on '.$agreement->renewal_date->toDateString().'.',
-                                ));
+                                );
+                                $mail->deliveryKey = $key;
+                                Mail::to($customer->email)->queue($mail);
                             }
                         }
                     });

@@ -8,7 +8,7 @@ use App\Enums\RoleName;
 use App\Mail\CompanyWelcomeMail;
 use App\Models\Company;
 use App\Models\User;
-use Illuminate\Auth\Notifications\VerifyEmail;
+use App\Notifications\QueuedVerifyEmail;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -34,8 +34,8 @@ it('registers a company and rolls back when the admin email already exists', fun
     $user = User::query()->where('email', 'owner@example.com')->first();
     setPermissionsTeamId($company?->id);
 
-    Mail::assertSent(CompanyWelcomeMail::class);
-    Notification::assertSentTo($user, VerifyEmail::class);
+    Mail::assertQueued(CompanyWelcomeMail::class);
+    Notification::assertSentTo($user, QueuedVerifyEmail::class);
 
     expect($company)->not->toBeNull()
         ->and($company?->status)->toBe(CompanyStatus::Trial)

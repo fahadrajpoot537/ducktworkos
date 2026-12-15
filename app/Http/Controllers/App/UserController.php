@@ -11,7 +11,6 @@ use App\Enums\RoleName;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\StoreInvitationRequest;
-use App\Mail\InvitationMail;
 use App\Models\Company;
 use App\Models\Invitation;
 use App\Models\TechnicianProfile;
@@ -23,8 +22,6 @@ use App\Support\Authorization\RoleRank;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -58,7 +55,7 @@ final class UserController extends Controller
         abort_unless($user instanceof User, 403);
         $action->execute($this->company(), $user, $data['email'], $data['role']);
 
-        return back()->with('success', 'Invitation sent.');
+        return back()->with('success', 'Invitation queued.');
     }
 
     public function update(Request $request, User $user, ProvisionCompany $provision, LastAdminGuard $guard, PermissionCache $cache, AuditLogger $audit, RoleRank $ranks): RedirectResponse
@@ -154,23 +151,10 @@ final class UserController extends Controller
             'revoked_at' => null,
         ])->save();
 
-        $expiresAt = $invitation->expires_at ?? now()->addDays(7);
-        $url = URL::temporarySignedRoute('invitations.accept', $expiresAt, [
-            'invitation' => $invitation->ulid,
-            'token' => $plain,
-        ]);
-        $company = $this->company();
-        session()->flash('invite_url', $url);
+        app(CreateInvitationAction::class)->deliver($invitation, $this->company(), $plain);
+        $audit->log('invitation.resent', 'Queued an invitation again.', $invitation);
 
-        Mail::to($invitation->email)->send(new InvitationMail(
-            $company->name,
-            $invitation->role,
-            $expiresAt->toDayDateTimeString(),
-            $url,
-        ));
-        $audit->log('invitation.resent', 'Resent an invitation.', $invitation);
-
-        return back()->with('success', 'Invitation resent.');
+        return back()->with('success', 'Invitation queued.');
     }
 
     public function revoke(Invitation $invitation, AuditLogger $audit): RedirectResponse
@@ -183,12 +167,12 @@ final class UserController extends Controller
     }
 
     /**
-     * @return Collection<int, array{ulid: string, email: string, role: string, expires_at: string|null}>
+     * @return Collection<int, array{ulid: string, email: string, role: string, expires_at: string|null, delivery_status: string, delivery_error: string|null}>
      */
     private function invitationList(bool $open): Collection
     {
         return Invitation::query()
-            ->select(['id', 'ulid', 'company_id', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at'])
+            ->select(['id', 'ulid', 'company_id', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at', 'delivery_status', 'delivery_error'])
             ->whereNull('accepted_at')
             ->when($open, fn ($query) => $query->whereNull('revoked_at'))
             ->when(! $open, fn ($query) => $query->whereNotNull('revoked_at'))
@@ -200,6 +184,8 @@ final class UserController extends Controller
                 'email' => $invitation->email,
                 'role' => $invitation->role,
                 'expires_at' => $invitation->expires_at?->toIso8601String(),
+                'delivery_status' => (string) $invitation->getAttribute('delivery_status'),
+                'delivery_error' => is_string($invitation->getAttribute('delivery_error')) ? $invitation->getAttribute('delivery_error') : null,
             ]);
     }
 

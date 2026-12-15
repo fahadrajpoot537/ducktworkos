@@ -17,6 +17,7 @@ use App\Services\Billing\InvoiceIssuer;
 use App\Services\Billing\SubscriptionStateMachine;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 final class AdvanceSubscriptions extends Command
@@ -75,7 +76,7 @@ final class AdvanceSubscriptions extends Command
                     $machine->transition($moved, SubscriptionStatus::Grace, 'grace.started');
                 } else {
                     $suspended = $machine->transition($subscription, SubscriptionStatus::Suspended, 'trial.ended');
-                    $this->notify($suspended, 'Your Ductworkos workspace is suspended', 'Workspace suspended', 'The trial ended and this workspace is suspended until billing is restored.');
+                    $this->notify($suspended, 'billing:subscription:'.$suspended->id.':trial.ended', 'Your Ductworkos workspace is suspended', 'Workspace suspended', 'The trial ended and this workspace is suspended until billing is restored.');
                 }
             }
         }
@@ -89,7 +90,7 @@ final class AdvanceSubscriptions extends Command
                 $machine->transition($current, SubscriptionStatus::Grace, 'grace.started');
             } else {
                 $suspended = $machine->transition($current, SubscriptionStatus::Suspended, 'past_due.ended');
-                $this->notify($suspended, 'Your Ductworkos workspace is suspended', 'Workspace suspended', 'The billing grace period ended and this workspace is suspended.');
+                $this->notify($suspended, 'billing:subscription:'.$suspended->id.':past_due.ended', 'Your Ductworkos workspace is suspended', 'Workspace suspended', 'The billing grace period ended and this workspace is suspended.');
             }
 
             $current = $current->fresh();
@@ -97,7 +98,7 @@ final class AdvanceSubscriptions extends Command
 
         if ($current instanceof Subscription && $current->status === SubscriptionStatus::Grace && $current->grace_ends_at !== null && $current->grace_ends_at->isPast()) {
             $suspended = $machine->transition($current, SubscriptionStatus::Suspended, 'grace.ended');
-            $this->notify($suspended, 'Your Ductworkos workspace is suspended', 'Workspace suspended', 'The billing grace period ended and this workspace is suspended.');
+            $this->notify($suspended, 'billing:subscription:'.$suspended->id.':grace.ended', 'Your Ductworkos workspace is suspended', 'Workspace suspended', 'The billing grace period ended and this workspace is suspended.');
         }
     }
 
@@ -145,13 +146,14 @@ final class AdvanceSubscriptions extends Command
 
         $this->notify(
             $subscription,
+            'billing:subscription:'.$subscription->id.':trial.warning',
             'Your Ductworkos trial is ending',
             'Trial ending soon',
             'Your trial ends '.$subscription->trial_ends_at?->toDayDateTimeString().'.',
         );
     }
 
-    private function notify(Subscription $subscription, string $subject, string $headline, string $body): void
+    private function notify(Subscription $subscription, string $key, string $subject, string $headline, string $body): void
     {
         $email = User::query()->where('company_id', $subscription->company_id)->orderBy('id')->value('email');
 
@@ -159,6 +161,20 @@ final class AdvanceSubscriptions extends Command
             return;
         }
 
-        Mail::to($email)->queue(new BillingNotice($subject, $headline, $body));
+        $inserted = DB::table('notification_logs')->insertOrIgnore([
+            'company_id' => $subscription->company_id,
+            'dedupe_key' => $key,
+            'channel' => 'mail',
+            'status' => 'queued',
+            'created_at' => now(),
+        ]);
+
+        if ($inserted !== 1) {
+            return;
+        }
+
+        $notice = new BillingNotice($subject, $headline, $body);
+        $notice->deliveryKey = $key;
+        Mail::to($email)->queue($notice);
     }
 }

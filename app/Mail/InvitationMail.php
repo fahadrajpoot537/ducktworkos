@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Mail\Concerns\TracksDelivery;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-final class InvitationMail extends Mailable
+final class InvitationMail extends Mailable implements ShouldQueue
 {
-    use Queueable, SerializesModels;
+    use Queueable, SerializesModels, TracksDelivery;
 
     public function __construct(
         public readonly string $companyName,

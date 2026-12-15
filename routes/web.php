@@ -139,6 +139,7 @@ Route::middleware(['auth', 'super', 'active', 'super.twofactor'])->prefix('admin
     Route::post('/companies/{company}/impersonate', [AdminCompanyController::class, 'impersonate'])->name('admin.companies.impersonate');
     Route::get('/settings', [PlatformSettingsController::class, 'index'])->name('admin.settings.index');
     Route::put('/settings', [PlatformSettingsController::class, 'update'])->name('admin.settings.update');
+    Route::post('/settings/mail-test', [PlatformSettingsController::class, 'testMail'])->middleware('throttle:mail-test')->name('admin.settings.mail-test');
     Route::get('/roles', [AdminRoleController::class, 'index'])->name('admin.roles.index');
     Route::post('/companies/{company}/roles', [AdminRoleController::class, 'store'])->name('admin.roles.store');
     Route::put('/companies/{company}/roles/{roleName}', [AdminRoleController::class, 'update'])->name('admin.roles.update')->where('roleName', '[a-z0-9\-]+');

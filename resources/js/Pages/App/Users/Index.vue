@@ -15,8 +15,8 @@ import type { Paginated } from '@/types';
 
 const props = defineProps<{
     users: Paginated<{ ulid: string; name: string; email: string; status: string; role: string | null }>;
-    invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null }>;
-    revoked_invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null }>;
+    invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null; delivery_status: string; delivery_error: string | null }>;
+    revoked_invitations: Array<{ ulid: string; email: string; role: string; expires_at: string | null; delivery_status: string; delivery_error: string | null }>;
     roles: string[];
     filters: { search: string };
 }>();
@@ -77,6 +77,7 @@ function saveTechnician(ulid: string): void {
                 <Button class="w-full rounded-xl lg:w-auto" type="submit" :disabled="invite.processing">Send invitation</Button>
             </div>
             <p v-if="page.props.flash.invite_url" class="mt-4 break-all text-sm text-[#0b1b4a]">
+                The invitation is queued. It is marked sent only after the mail worker delivers it.
                 Accept link:
                 <a :href="page.props.flash.invite_url" class="font-semibold text-brand underline">{{ page.props.flash.invite_url }}</a>
             </p>
@@ -113,7 +114,7 @@ function saveTechnician(ulid: string): void {
     <ul class="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
         <li v-if="invitations.length === 0" class="px-4 py-6 text-sm text-slate-500">No open invitations.</li>
         <li v-for="invitation in invitations" :key="invitation.ulid" class="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <span>{{ invitation.email }} · {{ invitation.role }}</span>
+            <span>{{ invitation.email }} · {{ invitation.role }} · {{ invitation.delivery_status === 'failed' ? 'Email could not be sent. Resend.' : invitation.delivery_status === 'sent' ? 'Sent' : 'Queued' }}</span>
             <span class="flex gap-3">
                 <button type="button" class="font-semibold text-brand" @click="router.post(`/app/invitations/${invitation.ulid}/resend`, {}, { preserveState: false })">Resend</button>
                 <button type="button" class="font-semibold text-red-700" @click="router.delete(`/app/invitations/${invitation.ulid}`, { preserveState: false })">Revoke</button>
@@ -124,7 +125,7 @@ function saveTechnician(ulid: string): void {
     <ul class="mt-3 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
         <li v-if="revoked_invitations.length === 0" class="px-4 py-6 text-sm text-slate-500">No revoked invitations.</li>
         <li v-for="invitation in revoked_invitations" :key="invitation.ulid" class="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <span>{{ invitation.email }} · {{ invitation.role }}</span>
+            <span>{{ invitation.email }} · {{ invitation.role }} · {{ invitation.delivery_status === 'failed' ? 'Email could not be sent. Resend.' : invitation.delivery_status === 'sent' ? 'Sent' : 'Queued' }}</span>
             <button type="button" class="font-semibold text-brand" @click="router.post(`/app/invitations/${invitation.ulid}/resend`, {}, { preserveState: false })">Resend</button>
         </li>
     </ul>

@@ -13,6 +13,7 @@ use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Http\Responses\TwoFactorLoginResponse;
 use App\Listeners\RecordAuthActivity;
+use App\Listeners\RecordMailDelivery;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Equipment;
@@ -36,6 +37,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
@@ -117,6 +119,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Logout::class, [RecordAuthActivity::class, 'logout']);
         Event::listen(Failed::class, [RecordAuthActivity::class, 'failed']);
         Event::listen(TwoFactorAuthenticationFailed::class, [RecordAuthActivity::class, 'twoFactorFailed']);
+        Event::listen(MessageSent::class, RecordMailDelivery::class);
 
         Fortify::authenticateUsing(function (Request $request): ?User {
             $limiter = app(LoginRateLimiter::class);

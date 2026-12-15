@@ -7,6 +7,7 @@ namespace App\Services\Operations;
 use App\Enums\ProjectStatus;
 use App\Enums\ServiceEventType;
 use App\Enums\ServiceInvoiceStatus;
+use App\Mail\FieldNotice;
 use App\Models\ChangeOrder;
 use App\Models\Company;
 use App\Models\Customer;
@@ -35,6 +36,7 @@ final class ProjectWorkflow
         private readonly SequenceNumberer $numbers,
         private readonly AuditLogger $audit,
         private readonly SettingsResolver $settings,
+        private readonly CompanyNotifier $notifier,
     ) {}
 
     public function convertFromWorkOrder(WorkOrder $order, User $actor, string $title): Project
@@ -344,7 +346,36 @@ final class ProjectWorkflow
             throw ValidationException::withMessages(['cost' => 'The cost was not saved.']);
         }
 
+        $this->notifyOverBudget($project);
+
         return $entry;
+    }
+
+    private function notifyOverBudget(Project $project): void
+    {
+        $company = Company::query()->find($project->company_id);
+
+        if (! $company instanceof Company || ! $this->settings->boolean($company, 'projects.over_budget_notify')) {
+            return;
+        }
+
+        if ($this->profitability($project)['over_budget'] !== true) {
+            return;
+        }
+
+        $email = User::query()->where('company_id', $company->id)->orderBy('id')->value('email');
+        $this->notifier->remember(
+            $company,
+            'project:'.$project->id.':over-budget',
+            'project_over_budget',
+            is_string($email) ? $email : null,
+            new FieldNotice(
+                'A project is over budget',
+                'Over budget',
+                $project->number.' costs more than the approved budget plus the allowed threshold.',
+            ),
+            false,
+        );
     }
 
     private function open(

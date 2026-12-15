@@ -34,7 +34,7 @@ it('stores only a hash and rejects an expired, reused, or wrong-email invitation
     app(TenantContext::class)->set($company->id);
 
     app(CreateInvitationAction::class)->execute($company, $admin, 'queued@example.com', 'technician');
-    Mail::assertSent(InvitationMail::class);
+    Mail::assertQueued(InvitationMail::class);
     $stored = Invitation::query()->where('email', 'queued@example.com')->firstOrFail();
     expect($stored->token_hash)->toHaveLength(64)->not->toBe('queued@example.com');
 

@@ -59,7 +59,7 @@ it('rejects short passwords and accepts a long uncompromised password', function
 });
 
 it('registers the named rate limiters', function () {
-    foreach (['login', 'register', 'password-reset', 'invitation', 'two-factor', 'uploads', 'app', 'seats', 'plan-change', 'scan', 'service-events', 'qr', 'field-sync', 'quote-public'] as $name) {
+    foreach (['login', 'register', 'password-reset', 'invitation', 'two-factor', 'uploads', 'app', 'seats', 'plan-change', 'scan', 'service-events', 'qr', 'field-sync', 'quote-public', 'mail-test'] as $name) {
         expect(RateLimiter::limiter($name))->not->toBeNull();
     }
 });

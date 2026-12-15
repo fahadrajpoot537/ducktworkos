@@ -28,6 +28,7 @@ const props = defineProps<{
     catalog: Record<string, string[]>;
     labels: Record<string, string>;
     group_titles: Record<string, string>;
+    mail: { mailer: string; from: string; queue: string; failed_jobs: number; failed_notifications: number };
 }>();
 
 function display(field: Field): string | number | boolean | Record<string, boolean> {
@@ -43,6 +44,8 @@ const values: Record<string, string | number | boolean | Record<string, boolean>
 for (const field of props.fields) {
     values[field.key] = display(field);
 }
+
+const testMail = useForm({ email: '' });
 
 const form = useForm({
     values,
@@ -87,6 +90,20 @@ function submit(): void {
     <Head title="Platform settings" />
     <h1 class="text-2xl font-semibold text-ink">Platform settings</h1>
     <p class="mt-2 max-w-3xl text-sm text-muted">These defaults apply to every company that has not set its own value. Role defaults apply only when a new company is created.</p>
+    <Card class="mt-6">
+        <h2 class="text-lg font-semibold">Mail</h2>
+        <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt class="text-muted">Mailer</dt><dd class="font-semibold text-ink">{{ mail.mailer }}</dd></div>
+            <div><dt class="text-muted">From</dt><dd class="font-semibold text-ink">{{ mail.from }}</dd></div>
+            <div><dt class="text-muted">Queue</dt><dd class="font-semibold text-ink">{{ mail.queue }}</dd></div>
+            <div><dt class="text-muted">Failed jobs, 7 days</dt><dd class="font-semibold text-ink">{{ mail.failed_jobs }}</dd></div>
+            <div><dt class="text-muted">Failed notifications, 7 days</dt><dd class="font-semibold text-ink">{{ mail.failed_notifications }}</dd></div>
+        </dl>
+        <form class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="testMail.post('/admin/settings/mail-test')">
+            <Input id="mail-test-email" v-model="testMail.email" class="sm:flex-1" label="Send test email" type="email" :error="testMail.errors.email" />
+            <Button type="submit" :disabled="testMail.processing">Send test email</Button>
+        </form>
+    </Card>
     <form class="mt-6 space-y-6" @submit.prevent="submit">
         <Card v-for="group in groups" :key="group">
             <h2 class="text-lg font-semibold">{{ group }}</h2>

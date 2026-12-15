@@ -18,6 +18,7 @@ use App\Services\Billing\SeatCalculator;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 final class GenerateInvoices extends Command
@@ -130,7 +131,7 @@ final class GenerateInvoices extends Command
             : $end->copy()->addMonth();
         $subscription->save();
 
-        $this->mail($subscription->company_id, 'A Ductworkos invoice is ready', 'Invoice created', 'Invoice '.$invoice->number.' is open.');
+        $this->mail($subscription->company_id, 'billing:invoice:'.$invoice->id.':created', 'A Ductworkos invoice is ready', 'Invoice created', 'Invoice '.$invoice->number.' is open.');
 
         return null;
     }
@@ -147,7 +148,7 @@ final class GenerateInvoices extends Command
             return 'invoice exists';
         }
 
-        $this->mail($subscription->company_id, 'A Ductworkos invoice is ready', 'Invoice created', 'Invoice '.$invoice->number.' is open.');
+        $this->mail($subscription->company_id, 'billing:invoice:'.$invoice->id.':created', 'A Ductworkos invoice is ready', 'Invoice created', 'Invoice '.$invoice->number.' is open.');
 
         return null;
     }
@@ -175,10 +176,10 @@ final class GenerateInvoices extends Command
             $record->company_id = $invoice->company_id;
         })->log('Payment overdue notice sent.');
 
-        $this->mail($invoice->company_id, 'A Ductworkos invoice is overdue', 'Payment overdue', 'Invoice '.$invoice->number.' is past due.');
+        $this->mail($invoice->company_id, 'billing:invoice:'.$invoice->id.':overdue', 'A Ductworkos invoice is overdue', 'Payment overdue', 'Invoice '.$invoice->number.' is past due.');
     }
 
-    private function mail(int $companyId, string $subject, string $headline, string $body): void
+    private function mail(int $companyId, string $key, string $subject, string $headline, string $body): void
     {
         $email = User::query()->withoutGlobalScope(CompanyScope::class)->where('company_id', $companyId)->orderBy('id')->value('email');
 
@@ -186,6 +187,20 @@ final class GenerateInvoices extends Command
             return;
         }
 
-        Mail::to($email)->queue(new BillingNotice($subject, $headline, $body));
+        $inserted = DB::table('notification_logs')->insertOrIgnore([
+            'company_id' => $companyId,
+            'dedupe_key' => $key,
+            'channel' => 'mail',
+            'status' => 'queued',
+            'created_at' => now(),
+        ]);
+
+        if ($inserted !== 1) {
+            return;
+        }
+
+        $notice = new BillingNotice($subject, $headline, $body);
+        $notice->deliveryKey = $key;
+        Mail::to($email)->queue($notice);
     }
 }

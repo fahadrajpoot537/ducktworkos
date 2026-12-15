@@ -312,7 +312,7 @@ it('advances an ended trial once and ignores a second run', function () {
 
     expect(SubscriptionEvent::query()->where('reason', 'grace.started')->count())->toBe($events)
         ->and($subscription->fresh()?->status)->toBe(SubscriptionStatus::Grace);
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(BillingNotice::class);
     expect($admin->exists)->toBeTrue();
 });
 

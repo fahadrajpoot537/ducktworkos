@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
+use Throwable;
 
 final class CreateInvitationAction
 {
@@ -42,26 +43,47 @@ final class CreateInvitationAction
         $invitation->setAttribute('invited_by', $inviter->getKey());
         $invitation->save();
 
-        $expiresAt = $invitation->expires_at ?? now()->addDays(7);
-        $url = URL::temporarySignedRoute('invitations.accept', $expiresAt, [
-            'invitation' => $invitation->ulid,
-            'token' => $plain,
-        ]);
-
-        session()->flash('invite_url', $url);
-
-        Mail::to($invitation->email)->send(new InvitationMail(
-            $company->name,
-            $role,
-            $expiresAt->toDayDateTimeString(),
-            $url,
-        ));
-
-        $this->audit->log('invitation.sent', 'Sent an invitation.', $invitation, [
+        $this->deliver($invitation, $company, $plain);
+        $this->audit->log('invitation.sent', 'Queued an invitation.', $invitation, [
             'email' => $invitation->email,
             'role' => $role,
         ]);
 
         return $invitation;
+    }
+
+    public function deliver(Invitation $invitation, Company $company, string $plain): void
+    {
+        $expiresAt = $invitation->expires_at ?? now()->addDays(7);
+        $url = URL::temporarySignedRoute('invitations.accept', $expiresAt, [
+            'invitation' => $invitation->ulid,
+            'token' => $plain,
+        ]);
+        session()->flash('invite_url', $url);
+        $invitation->forceFill([
+            'delivery_status' => 'queued',
+            'delivery_error' => null,
+        ])->save();
+
+        $mail = new InvitationMail(
+            $company->name,
+            $invitation->role,
+            $expiresAt->toDayDateTimeString(),
+            $url,
+        );
+        $mail->deliveryKey = 'invitation:'.$invitation->ulid;
+
+        try {
+            Mail::to($invitation->email)->queue($mail);
+        } catch (Throwable) {
+            $invitation->forceFill([
+                'delivery_status' => 'failed',
+                'delivery_error' => 'Email could not be sent. Resend.',
+            ])->save();
+
+            throw ValidationException::withMessages([
+                'email' => 'Email could not be sent. Resend.',
+            ]);
+        }
     }
 }
