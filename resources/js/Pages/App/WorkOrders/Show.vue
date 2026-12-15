@@ -55,7 +55,7 @@ const props = defineProps<{
         notes: { body: string; visibility: string; at: string }[];
         files: { ulid: string; kind: string; name: string; signer_name: string | null; signed_at: string | null }[];
         quotes: { number: string; status: string; total_cents: number }[];
-        invoices: { number: string; status: string; total_cents: number }[];
+        invoices: { ulid: string; number: string; status: string; total_cents: number }[];
         history: { from: string | null; to: string; reason: string | null; at: string | null }[];
     };
     entries_locked: boolean;
@@ -353,8 +353,11 @@ function confirmAction(): void {
             </ul>
             <h2 class="font-semibold">Invoices</h2>
             <ul>
-                <li v-for="invoice in order.invoices" :key="invoice.number">{{ invoice.number }} · {{ invoice.status }} · {{ invoice.total_cents }} cents</li>
-                <li v-if="order.invoices.length === 0" class="text-slate">No invoices yet. Invoice pages are coming in the next step.</li>
+                <li v-for="invoice in order.invoices" :key="invoice.ulid">
+                    <Link class="font-semibold text-brand" :href="`/app/invoices/${invoice.ulid}`">{{ invoice.number }}</Link>
+                    · {{ invoice.status }} · {{ invoice.total_cents }} cents
+                </li>
+                <li v-if="order.invoices.length === 0" class="text-slate">No invoices yet.</li>
             </ul>
         </div>
 

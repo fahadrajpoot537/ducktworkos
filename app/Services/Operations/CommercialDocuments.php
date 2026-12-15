@@ -7,10 +7,12 @@ namespace App\Services\Operations;
 use App\Enums\QuoteStatus;
 use App\Enums\ServiceInvoiceStatus;
 use App\Models\Company;
+use App\Models\CompanyBranding;
 use App\Models\Customer;
 use App\Models\Project;
 use App\Models\Quote;
 use App\Models\QuoteItem;
+use App\Models\Scopes\CompanyScope;
 use App\Models\ServiceInvoice;
 use App\Models\ServiceInvoiceItem;
 use App\Models\ServicePayment;
@@ -175,6 +177,62 @@ final class CommercialDocuments
     /**
      * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
      */
+    public function updateDraft(ServiceInvoice $invoice, array $lines): ServiceInvoice
+    {
+        if ($lines === []) {
+            throw ValidationException::withMessages(['lines' => 'Add at least one invoice line.']);
+        }
+
+        return DB::transaction(function () use ($invoice, $lines): ServiceInvoice {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || $locked->status !== ServiceInvoiceStatus::Draft) {
+                throw ValidationException::withMessages(['invoice' => 'Only a draft invoice can be edited.']);
+            }
+
+            $company = Company::query()->find($locked->getAttribute('company_id'));
+
+            if (! $company instanceof Company) {
+                throw ValidationException::withMessages(['invoice' => 'This invoice cannot be edited.']);
+            }
+
+            $totals = $this->price($company, $lines);
+            $locked->setAttribute('subtotal_cents', $totals['subtotal']);
+            $locked->setAttribute('tax_cents', $totals['tax']);
+            $locked->setAttribute('total_cents', $totals['total']);
+            $locked->setAttribute('pdf_path', null);
+            $locked->save();
+            ServiceInvoiceItem::query()->where('service_invoice_id', $locked->id)->delete();
+            $this->storeLines($locked, $totals['lines']);
+            $this->audit->log('service_invoices.updated', 'Invoice '.$locked->number.' was updated.', $locked);
+
+            return $locked;
+        });
+    }
+
+    public function sendInvoice(ServiceInvoice $invoice): ServiceInvoice
+    {
+        return DB::transaction(function () use ($invoice): ServiceInvoice {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || $locked->status !== ServiceInvoiceStatus::Draft) {
+                throw ValidationException::withMessages(['invoice' => 'Only a draft invoice can be sent.']);
+            }
+
+            $locked->setAttribute('issued_at', now());
+            $locked->setAttribute('status', ServiceInvoiceStatus::Sent);
+            $locked->setAttribute('pdf_path', null);
+            $locked->save();
+            $this->pdf($locked);
+            $this->audit->log('service_invoices.sent', 'Invoice '.$locked->number.' was sent.', $locked);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     */
     public function invoiceProject(Project $project, array $lines, string $type): ServiceInvoice
     {
         $company = Company::query()->findOrFail($project->company_id);
@@ -245,7 +303,7 @@ final class CommercialDocuments
 
     public function pdf(ServiceInvoice $invoice): string
     {
-        if (is_string($invoice->pdf_path) && $invoice->pdf_path !== '' && Storage::disk($this->disk())->exists($invoice->pdf_path)) {
+        if (is_string($invoice->pdf_path) && $invoice->pdf_path !== '' && Storage::disk($this->diskName())->exists($invoice->pdf_path)) {
             return $invoice->pdf_path;
         }
 
@@ -259,6 +317,7 @@ final class CommercialDocuments
             'invoice' => $invoice,
             'items' => ServiceInvoiceItem::query()->where('service_invoice_id', $invoice->id)->orderBy('sort')->get(),
             'company' => $company,
+            'logo' => $this->logoDataUri($company),
         ])->render();
         $dompdf = new Dompdf(['isRemoteEnabled' => false]);
         $dompdf->loadHtml($html);
@@ -270,7 +329,7 @@ final class CommercialDocuments
         }
 
         $path = 'companies/'.$company->ulid.'/invoices/'.$invoice->ulid.'.pdf';
-        Storage::disk($this->disk())->put($path, $binary);
+        Storage::disk($this->diskName())->put($path, $binary);
         $invoice->setAttribute('pdf_path', $path);
         $invoice->save();
 
@@ -304,17 +363,7 @@ final class CommercialDocuments
             $invoice->setAttribute('billing_country', $customer->billing_country);
             $invoice->save();
 
-            foreach ($totals['lines'] as $index => $line) {
-                $item = new ServiceInvoiceItem([
-                    'description' => $line['description'],
-                    'quantity' => $line['quantity'],
-                    'unit_price_cents' => $line['unit_price_cents'],
-                    'line_total_cents' => $line['line_total_cents'],
-                    'sort' => $index,
-                ]);
-                $item->setAttribute('service_invoice_id', $invoice->id);
-                $item->save();
-            }
+            $this->storeLines($invoice, $totals['lines']);
 
             $this->audit->log('service_invoices.created', 'Invoice '.$invoice->number.' was created.', $invoice);
 
@@ -377,10 +426,61 @@ final class CommercialDocuments
         return max(1, $days);
     }
 
-    private function disk(): string
+    /**
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int, line_total_cents: int}>  $lines
+     */
+    private function storeLines(ServiceInvoice $invoice, array $lines): void
     {
-        $disk = config('unitledger.equipment_disk');
+        foreach ($lines as $index => $line) {
+            $item = new ServiceInvoiceItem([
+                'description' => $line['description'],
+                'quantity' => $line['quantity'],
+                'unit_price_cents' => $line['unit_price_cents'],
+                'line_total_cents' => $line['line_total_cents'],
+                'sort' => $index,
+            ]);
+            $item->setAttribute('service_invoice_id', $invoice->id);
+            $item->save();
+        }
+    }
 
-        return is_string($disk) && $disk !== '' ? $disk : 'local';
+    private function logoDataUri(Company $company): ?string
+    {
+        $branding = CompanyBranding::withoutGlobalScope(CompanyScope::class)
+            ->where('company_id', $company->id)
+            ->first();
+        $path = $branding?->logo_path;
+
+        if (! is_string($path) || $path === '') {
+            return null;
+        }
+
+        $disk = (string) config('unitledger.uploads.disk', 'public');
+        $bytes = Storage::disk($disk)->get($path);
+
+        if (! is_string($bytes) || $bytes === '') {
+            return null;
+        }
+
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($extension) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            default => 'image/png',
+        };
+
+        return 'data:'.$mime.';base64,'.base64_encode($bytes);
+    }
+
+    public function diskName(): string
+    {
+        $name = config('unitledger.equipment_disk');
+
+        if ($name === 'public' || ! is_string($name) || $name === '') {
+            return 'local';
+        }
+
+        return $name;
     }
 }

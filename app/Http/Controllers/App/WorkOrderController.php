@@ -357,6 +357,7 @@ final class WorkOrderController extends Controller
                     'total_cents' => $quote->total_cents,
                 ])->values(),
                 'invoices' => $workOrder->serviceInvoices->map(fn (ServiceInvoice $invoice): array => [
+                    'ulid' => $invoice->ulid,
                     'number' => $invoice->number,
                     'status' => $invoice->status->value,
                     'total_cents' => $invoice->total_cents,

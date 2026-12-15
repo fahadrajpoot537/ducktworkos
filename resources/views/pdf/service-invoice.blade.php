@@ -11,6 +11,9 @@
     </style>
 </head>
 <body>
+    @if (is_string($logo) && $logo !== '')
+        <img src="{{ $logo }}" alt="" style="height: 48px;">
+    @endif
     <h1>{{ $company->name }}</h1>
     <p>Invoice {{ $invoice->number }}</p>
     <p>{{ $invoice->billing_name }}<br>{{ $invoice->billing_line_1 }}<br>{{ $invoice->billing_city }} {{ $invoice->billing_region }} {{ $invoice->billing_postal_code }}</p>
