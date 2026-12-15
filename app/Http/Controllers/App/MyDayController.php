@@ -52,6 +52,7 @@ final class MyDayController extends Controller
             'today' => $today->map($map)->values(),
             'upcoming' => $upcoming->map($map)->values(),
             'scan' => '/app/scan',
+            'timezone' => $company->timezone,
         ]);
     }
 }

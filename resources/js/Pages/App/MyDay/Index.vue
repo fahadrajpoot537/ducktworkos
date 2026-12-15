@@ -15,11 +15,11 @@ import { computed } from 'vue';
 
 type Job = { ulid: string; number: string; title: string; status: string; customer: string | null; scheduled_start_at: string | null };
 
-defineProps<{ today: Job[]; upcoming: Job[]; scan: string }>();
+const props = defineProps<{ today: Job[]; upcoming: Job[]; scan: string; timezone: string }>();
 
 const can = computed(() => usePage().props.auth.can);
 
-function when(value: string | null): string {
+function when(value: string | null, withDate = false): string {
     if (value === null || value === '') {
         return 'Unscheduled';
     }
@@ -30,7 +30,12 @@ function when(value: string | null): string {
         return value;
     }
 
-    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: props.timezone,
+        hour: 'numeric',
+        minute: '2-digit',
+        ...(withDate ? { month: 'short', day: 'numeric' } : {}),
+    }).format(date);
 }
 </script>
 
@@ -55,7 +60,7 @@ function when(value: string | null): string {
                     </div>
                     <p v-if="pendingFor(job.ulid) > 0" class="mt-3 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-brand">Saved on this phone. It will sync when you are online.</p>
                     <div class="mt-4 flex flex-wrap gap-2">
-                        <form v-if="can.includes('work-orders.start') && job.status !== 'in_progress' && job.status !== 'completed'" @submit.prevent="router.post(`/app/work-orders/${job.ulid}/start`)"><Button type="submit">Start</Button></form>
+                        <form v-if="can.includes('work-orders.start') && (job.status === 'assigned' || job.status === 'on_hold')" @submit.prevent="router.post(`/app/work-orders/${job.ulid}/start`)"><Button type="submit">{{ job.status === 'on_hold' ? 'Resume' : 'Start' }}</Button></form>
                         <form v-if="can.includes('work-orders.complete') && job.status === 'in_progress'" @submit.prevent="router.post(`/app/work-orders/${job.ulid}/complete`, { completion_summary: 'Finished from my day.', failure_found: false, recommended_next_action: 'close' })"><Button type="submit">Complete</Button></form>
                         <Link class="inline-flex h-9 items-center rounded-lg border border-brand bg-white px-3 text-xs font-semibold text-brand" :href="`/app/work-orders/${job.ulid}`">Open job</Link>
                     </div>
@@ -71,7 +76,7 @@ function when(value: string | null): string {
                         <Link class="font-semibold text-brand" :href="`/app/work-orders/${job.ulid}`">{{ job.number }}</Link>
                         <p class="text-sm text-brand/70">{{ job.title }}<span v-if="job.customer"> · {{ job.customer }}</span></p>
                     </div>
-                    <span class="text-sm font-semibold text-brand">{{ when(job.scheduled_start_at) }}</span>
+                    <span class="text-sm font-semibold text-brand">{{ when(job.scheduled_start_at, true) }}</span>
                 </li>
                 <li v-if="upcoming.length === 0" class="rounded-2xl bg-white p-6 text-sm text-brand/70 shadow-sm">No upcoming jobs.</li>
             </ul>

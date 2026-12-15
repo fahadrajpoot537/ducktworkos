@@ -156,6 +156,22 @@ final class WorkOrderFactory
         );
     }
 
+    public function attachMissingChecklist(WorkOrder $order): void
+    {
+        if ($order->checklists()->exists()) {
+            return;
+        }
+
+        $type = WorkOrderType::query()->find($order->getAttribute('work_order_type_id'));
+
+        if (! $type instanceof WorkOrderType) {
+            return;
+        }
+
+        $equipment = Equipment::query()->find($order->getAttribute('equipment_id'));
+        $this->snapshotChecklist($order, $type, $equipment instanceof Equipment ? $equipment : null, null);
+    }
+
     private function snapshotChecklist(WorkOrder $order, WorkOrderType $type, ?Equipment $equipment, ?int $templateId): void
     {
         $template = $templateId !== null
@@ -173,6 +189,15 @@ final class WorkOrderFactory
             $template = ChecklistTemplate::query()
                 ->where('is_active', true)
                 ->where('work_order_type_id', $type->id)
+                ->first();
+        }
+
+        if (! $template instanceof ChecklistTemplate) {
+            $template = ChecklistTemplate::query()
+                ->where('is_active', true)
+                ->whereNull('work_order_type_id')
+                ->whereNull('equipment_type_id')
+                ->orderBy('id')
                 ->first();
         }
 

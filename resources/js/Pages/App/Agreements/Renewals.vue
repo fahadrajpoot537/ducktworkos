@@ -12,11 +12,12 @@ import SectionError from '@/Components/ui/SectionError.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     buckets: Array<{ days: number; agreements: Array<{ ulid: string; number: string; customer: string | null; renewal_date: string | null; days: number; status_label: string; at_risk: boolean }> }>;
 }>();
 
 const can = computed(() => usePage().props.auth.can);
+const needsReason = computed(() => props.buckets.some((bucket) => bucket.agreements.length > 0) && (can.value.includes('agreements.renew') || can.value.includes('agreements.cancel')));
 const reason = useForm({ reason: '' });
 </script>
 
@@ -43,8 +44,9 @@ const reason = useForm({ reason: '' });
                 </li>
             </ul>
         </section>
-        <form v-if="can.includes('agreements.cancel')" class="max-w-md" @submit.prevent>
-            <Input id="renewal-reason" v-model="reason.reason" label="Reason for mark lost" :error="reason.errors.reason" />
+        <form v-if="needsReason" class="max-w-md" @submit.prevent>
+            <Input id="renewal-reason" v-model="reason.reason" label="Reason" :error="reason.errors.reason" />
+            <p class="mt-1 text-sm text-slate">Enter this before Renew or Mark lost.</p>
         </form>
     </SectionError>
 </template>

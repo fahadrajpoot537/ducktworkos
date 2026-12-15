@@ -22,7 +22,7 @@ const fieldType = computed(() => (isPassword.value && revealed.value ? 'text' : 
 
 <template>
     <div class="block text-sm">
-        <label class="font-semibold text-[#0b1b4a]" :class="hideLabel ? 'sr-only' : ''" :for="id">{{ label }}</label>
+        <label class="font-semibold text-ink" :class="hideLabel ? 'sr-only' : ''" :for="id">{{ label }}</label>
         <div class="relative" :class="hideLabel ? '' : 'mt-1.5'">
             <span v-if="$slots.icon" class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400">
                 <slot name="icon" />
@@ -34,8 +34,8 @@ const fieldType = computed(() => (isPassword.value && revealed.value ? 'text' : 
                 :placeholder="placeholder"
                 :inputmode="inputmode"
                 :autocomplete="autocomplete"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-[#0b1b4a] placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
-                :class="[isPassword ? 'pr-10' : '', $slots.icon ? 'pl-10' : '']"
+                class="min-h-11 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                :class="[error ? 'border-danger' : 'border-line', isPassword ? 'pr-10' : '', $slots.icon ? 'pl-10' : '']"
                 @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
             >
             <button
@@ -58,6 +58,6 @@ const fieldType = computed(() => (isPassword.value && revealed.value ? 'text' : 
                 </svg>
             </button>
         </div>
-        <span v-if="error" class="mt-1 block text-sm text-red-700">{{ error }}</span>
+        <span v-if="error" class="mt-1 block text-sm text-danger">{{ error }}</span>
     </div>
 </template>

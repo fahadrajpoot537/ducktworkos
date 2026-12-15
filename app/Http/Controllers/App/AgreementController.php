@@ -494,6 +494,8 @@ final class AgreementController extends Controller
                 'included_hours' => (string) $template->included_labor_hours,
                 'materials_cap' => number_format($template->materials_cap_cents / 100, 2, '.', ''),
                 'price' => number_format($template->default_price_cents / 100, 2, '.', ''),
+                'exclusions' => $template->exclusions ?? '',
+                'sla_hours' => $template->sla_response_hours,
             ])
             ->all());
     }

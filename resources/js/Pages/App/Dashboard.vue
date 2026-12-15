@@ -279,7 +279,7 @@ const donut = computed(() => {
                 <div class="mt-4 flex flex-col gap-3 rounded-2xl bg-[#E8F3FC] px-4 py-3 text-xs text-slate-700 sm:flex-row sm:items-center">
                     <span class="font-bold text-brand">Unassigned</span>
                     <span>{{ operations.schedule.unassigned === 0 ? 'Every visit today is tied to a technician.' : `${operations.schedule.unassigned} visits are not tied to a technician.` }}</span>
-                    <Link href="/app/equipment" class="sm:ml-auto inline-flex h-8 items-center rounded-xl bg-white px-3 text-xs font-bold text-brand">View All</Link>
+                    <Link :href="operations.schedule.href" class="sm:ml-auto inline-flex h-8 items-center rounded-xl bg-white px-3 text-xs font-bold text-brand">View All</Link>
                 </div>
             </article>
             <article class="rounded-2xl border border-[#E8F3FC] bg-white p-6 shadow-sm">
@@ -329,7 +329,7 @@ const donut = computed(() => {
             <article class="rounded-2xl border border-[#E8F3FC] bg-white p-6 shadow-sm">
                 <div class="mb-4 flex items-center justify-between border-b border-[#E8F3FC] pb-3">
                     <h2 class="text-base font-bold text-brand">Service visits, 12 months</h2>
-                    <Link :href="operations.visits.href" class="border-b-2 border-accent text-xs font-bold text-brand">Equipment</Link>
+                    <Link :href="operations.visits.href" class="border-b-2 border-accent text-xs font-bold text-brand">{{ operations.visits.href === '/app/work-orders' ? 'Work orders' : 'Equipment' }}</Link>
                 </div>
                 <div class="relative mt-6 flex h-32 items-end gap-1">
                     <div class="absolute inset-x-0 top-4 border-t-2 border-dashed border-[#E8F3FC]" />

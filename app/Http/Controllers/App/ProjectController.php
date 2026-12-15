@@ -290,6 +290,7 @@ final class ProjectController extends Controller
                 'markup_bps' => $settings->integer($company, 'projects.default_markup_bps'),
                 'contingency_bps' => $settings->integer($company, 'projects.default_contingency_bps'),
                 'retainage_bps' => $settings->integer($company, 'projects.retainage_bps'),
+                'over_budget_percent' => $settings->integer($company, 'projects.over_budget_threshold_percent'),
             ],
             'abilities' => [
                 'update' => $user->can('update', $project),

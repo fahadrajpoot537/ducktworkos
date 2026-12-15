@@ -5,14 +5,17 @@ export default { layout: AppLayout };
 </script>
 
 <script setup lang="ts">
+import Avatar from '@/Components/ui/Avatar.vue';
 import Button from '@/Components/ui/Button.vue';
-import PageHeader from '@/Components/ui/PageHeader.vue';
-import StatusBadge from '@/Components/ui/StatusBadge.vue';
 import Input from '@/Components/ui/Input.vue';
+import Modal from '@/Components/ui/Modal.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
+import StatusBadge from '@/Components/ui/StatusBadge.vue';
+import { statusTone } from '@/lib/status';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 type Job = {
     ulid: string;
@@ -34,7 +37,10 @@ const props = defineProps<{
     unassigned: { ulid: string; number: string; title: string; status: string }[];
 }>();
 
-const jobs = ref<Job[]>([...props.jobs]);
+const jobs = ref<Job[]>(props.jobs.map((job) => ({ ...job })));
+watch(() => props.jobs, (next) => {
+    jobs.value = next.map((job) => ({ ...job }));
+});
 const error = ref('');
 const dragging = ref<string | null>(null);
 const assignUlid = ref('');
@@ -122,7 +128,115 @@ function shaded(tech: { time_off: { starts_at: string; ends_at: string }[]; hour
 }
 
 function slotLabel(hour: number): string {
-    return `${String(hour).padStart(2, '0')}:00`;
+    const suffix = hour < 12 ? 'AM' : 'PM';
+    const clock = hour % 12 === 0 ? 12 : hour % 12;
+
+    return `${clock} ${suffix}`;
+}
+
+function calendarDate(iso: string): Date {
+    const [year, month, day] = iso.split('-').map(Number);
+
+    return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
+}
+
+function longDate(iso: string): string {
+    return new Intl.DateTimeFormat('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(calendarDate(iso));
+}
+
+function shortDate(iso: string, withYear = false): string {
+    return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: withYear ? 'numeric' : undefined,
+        timeZone: 'UTC',
+    }).format(calendarDate(iso));
+}
+
+function weekdayParts(iso: string): { name: string; day: string } {
+    return {
+        name: new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(calendarDate(iso)),
+        day: new Intl.DateTimeFormat('en-US', { day: 'numeric', timeZone: 'UTC' }).format(calendarDate(iso)),
+    };
+}
+
+function clock(value: string | null): string {
+    if (value === null) {
+        return '';
+    }
+
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: props.timezone,
+        hour: 'numeric',
+        minute: '2-digit',
+    }).format(new Date(value));
+}
+
+function accentClass(status: string): string {
+    const tone = statusTone(status);
+
+    if (tone === 'success') {
+        return 'border-l-success';
+    }
+    if (tone === 'warning') {
+        return 'border-l-accent';
+    }
+    if (tone === 'danger') {
+        return 'border-l-danger';
+    }
+    if (tone === 'info') {
+        return 'border-l-brand';
+    }
+
+    return 'border-l-line';
+}
+
+const today = computed(() => companyDate(new Date().toISOString()));
+const step = computed(() => (props.view === 'week' ? 7 : 1));
+const previousDate = computed(() => shiftDate(props.date, -step.value));
+const nextDate = computed(() => shiftDate(props.date, step.value));
+const weekColumns = '11rem repeat(7, minmax(0, 1fr))';
+const rangeLabel = computed(() => {
+    if (props.view === 'day') {
+        return longDate(props.date);
+    }
+    const start = days.value[0] ?? props.date;
+    const end = days.value[6] ?? props.date;
+
+    return `${shortDate(start)} – ${shortDate(end, true)}`;
+});
+const boardCount = computed(() => props.technicians.reduce((total, tech) => total + jobsOnBoard(tech.ulid).length, 0));
+const assigning = computed(() => props.unassigned.find((job) => job.ulid === assignUlid.value)
+    ?? jobs.value.find((job) => job.ulid === assignUlid.value)
+    ?? null);
+
+function boardHref(date: string, nextView: 'day' | 'week' = props.view): string {
+    return `/app/dispatch?view=${nextView}&date=${date}`;
+}
+
+function columnActive(column: string | number): boolean {
+    if (props.view === 'day') {
+        return props.date === today.value && Number(column) === companyHour(new Date().toISOString());
+    }
+
+    return String(column) === today.value;
+}
+
+function cellClass(tech: { time_off: { starts_at: string; ends_at: string }[]; hours: { weekday: number; start: string; end: string }[] }, column: string | number): string {
+    if (props.view === 'day' && shaded(tech, `${String(column).padStart(2, '0')}:00`)) {
+        return 'bg-canvas';
+    }
+    if (columnActive(column)) {
+        return 'bg-accent/15';
+    }
+
+    return 'bg-surface';
 }
 
 function move(ulid: string, technician: string, start: string, end: string): void {
@@ -162,7 +276,9 @@ function onPointerUp(event: PointerEvent): void {
     if (ulid === null) {
         return;
     }
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-tech]') as HTMLElement | null;
+    const target = document.elementsFromPoint(event.clientX, event.clientY)
+        .map((node) => (node instanceof HTMLElement ? node.closest('[data-tech]') : null))
+        .find((node): node is HTMLElement => node instanceof HTMLElement) ?? null;
     const tech = target?.dataset.tech;
     const hour = target?.dataset.hour;
     const day = target?.dataset.day ?? props.date;
@@ -191,68 +307,132 @@ function submitAssign(): void {
 
 <template>
     <Head title="Dispatch" />
-    <PageHeader title="Dispatch">
-        <Link class="font-semibold text-brand" :href="`/app/dispatch?view=day&date=${date}`">Day</Link>
-        <Link class="font-semibold text-brand" :href="`/app/dispatch?view=week&date=${date}`">Week</Link>
-    </PageHeader>
+    <div class="flex flex-col md:h-[calc(100dvh-7rem)] md:min-h-0">
+    <PageHeader title="Dispatch" description="Drag a job onto a technician and a time, or use Assign." />
+    <div class="mt-4 flex shrink-0 flex-col gap-3 rounded-xl bg-surface px-3 py-2.5 shadow-sm ring-1 ring-line md:flex-row md:items-center md:justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+            <Link class="inline-flex size-9 items-center justify-center rounded-lg border border-line text-lg font-semibold text-brand hover:bg-canvas" :href="boardHref(previousDate)" :aria-label="view === 'week' ? 'Previous week' : 'Previous day'">‹</Link>
+            <div class="min-w-0 px-1">
+                <p class="text-sm font-semibold text-ink">{{ rangeLabel }}</p>
+                <p class="text-xs text-muted">{{ timezone }}</p>
+            </div>
+            <Link class="inline-flex size-9 items-center justify-center rounded-lg border border-line text-lg font-semibold text-brand hover:bg-canvas" :href="boardHref(nextDate)" :aria-label="view === 'week' ? 'Next week' : 'Next day'">›</Link>
+            <Link class="inline-flex h-9 items-center rounded-lg border border-brand px-3 text-sm font-semibold text-brand hover:bg-canvas" :href="boardHref(today)">Today</Link>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <p class="text-xs font-semibold text-muted">{{ unassigned.length }} unassigned · {{ boardCount }} scheduled · {{ technicians.length }} technicians</p>
+            <div class="inline-flex rounded-lg bg-canvas p-1" role="group" aria-label="Board range">
+                <Link class="rounded-md px-3 py-1.5 text-sm font-semibold" :class="view === 'day' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'" :href="boardHref(date, 'day')" :aria-current="view === 'day' ? 'page' : undefined">Day</Link>
+                <Link class="rounded-md px-3 py-1.5 text-sm font-semibold" :class="view === 'week' ? 'bg-brand text-white' : 'text-ink hover:bg-surface'" :href="boardHref(date, 'week')" :aria-current="view === 'week' ? 'page' : undefined">Week</Link>
+            </div>
+        </div>
+    </div>
     <p v-if="error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{{ error }}</p>
-    <SectionError class="mt-4 grid gap-4 lg:grid-cols-[16rem_1fr]">
-        <aside class="rounded-xl bg-white p-3 ring-1 ring-line">
-            <h2 class="font-semibold">Unassigned</h2>
-            <ul class="mt-2 space-y-2">
-                <li v-for="job in unassigned" :key="job.ulid" class="rounded-lg bg-canvas p-2 text-sm">
-                    <button type="button" class="w-full text-left" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
-                        <span class="font-semibold">{{ job.number }}</span>
-                        <StatusBadge class="mt-1" :status="job.status" />
-                        <span class="block text-slate">{{ job.title }}</span>
+    <SectionError class="mt-4">
+        <div class="mt-4 grid min-h-0 flex-1 gap-4" :class="unassigned.length ? 'md:grid-cols-[16rem_minmax(0,1fr)]' : ''">
+        <aside v-if="unassigned.length" class="rounded-xl bg-surface shadow-sm ring-1 ring-line md:overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-line px-4 py-3">
+                <h2 class="font-semibold text-ink">Unassigned</h2>
+                <span class="rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-brand">{{ unassigned.length }}</span>
+            </div>
+            <p class="px-4 pt-3 text-xs text-muted">Drag a job onto a time slot, or use Assign.</p>
+            <ul class="space-y-2 p-3">
+                <li v-for="job in unassigned" :key="job.ulid" class="rounded-lg border border-line bg-canvas p-2">
+                    <button type="button" class="w-full touch-none rounded-md border-l-4 bg-surface p-2 text-left" :class="accentClass(job.status)" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
+                        <span class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-ink">{{ job.number }}</span>
+                            <StatusBadge :status="job.status" />
+                        </span>
+                        <span class="mt-1 block text-sm text-ink">{{ job.title }}</span>
                     </button>
-                    <Button type="button" class="mt-2" @click="openAssign(job.ulid)">Assign</Button>
+                    <div class="mt-2 flex items-center justify-between gap-2">
+                        <Link class="text-xs font-semibold text-brand" :href="`/app/work-orders/${job.ulid}`">Open</Link>
+                        <Button type="button" variant="ghost" @click="openAssign(job.ulid)">Assign</Button>
+                    </div>
                 </li>
-                <li v-if="unassigned.length === 0" class="text-sm text-slate">Every job is assigned.</li>
             </ul>
         </aside>
         <div class="space-y-3 md:hidden">
-            <article v-for="tech in technicians" :key="`mobile-${tech.ulid}`" class="rounded-xl bg-white p-3 ring-1 ring-line">
-                <h3 class="font-semibold">{{ tech.name }}</h3>
-                <ul class="mt-2 space-y-2">
-                    <li v-for="job in jobsOnBoard(tech.ulid)" :key="job.ulid" class="rounded-lg bg-canvas p-2 text-sm">
-                        <p class="font-semibold">{{ job.number }}</p>
-                        <StatusBadge :status="job.status" />
-                        <p>{{ job.title }}</p>
-                        <Button type="button" class="mt-2" @click="openAssign(job.ulid)">Move</Button>
+            <article v-for="tech in technicians" :key="`mobile-${tech.ulid}`" class="rounded-xl bg-surface p-3 shadow-sm ring-1 ring-line">
+                <div class="flex items-center gap-2">
+                    <Avatar :name="tech.name" />
+                    <div>
+                        <h3 class="font-semibold text-ink">{{ tech.name }}</h3>
+                        <p class="text-xs text-muted">{{ jobsOnBoard(tech.ulid).length }} {{ jobsOnBoard(tech.ulid).length === 1 ? 'job' : 'jobs' }}</p>
+                    </div>
+                </div>
+                <ul class="mt-3 space-y-2">
+                    <li v-for="job in jobsOnBoard(tech.ulid)" :key="job.ulid" class="rounded-lg border border-line border-l-4 bg-canvas p-3 text-sm" :class="accentClass(job.status)">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="font-semibold text-ink">{{ job.number }}</p>
+                            <StatusBadge :status="job.status" />
+                        </div>
+                        <p class="mt-1 text-ink">{{ job.title }}</p>
+                        <p v-if="job.customer" class="text-muted">{{ job.customer }}</p>
+                        <p v-if="job.scheduled_start_at" class="tabular-nums text-muted">{{ clock(job.scheduled_start_at) }} – {{ clock(job.scheduled_end_at) }}</p>
+                        <Button type="button" class="mt-2" variant="ghost" @click="openAssign(job.ulid)">Move</Button>
                     </li>
-                    <li v-if="jobsOnBoard(tech.ulid).length === 0" class="text-sm text-slate">No jobs in this view.</li>
+                    <li v-if="jobsOnBoard(tech.ulid).length === 0" class="text-sm text-muted">No jobs in this view.</li>
                 </ul>
             </article>
-            <p v-if="technicians.length === 0" class="text-sm text-slate">No active technicians.</p>
+            <p v-if="technicians.length === 0" class="rounded-xl bg-surface px-4 py-8 text-center text-sm text-muted shadow-sm ring-1 ring-line">No active technicians.</p>
         </div>
-        <div class="hidden overflow-x-auto rounded-xl bg-white ring-1 ring-line md:block">
-            <table class="min-w-[48rem] text-sm">
-                <thead>
-                    <tr class="text-left text-slate">
-                        <th class="px-3 py-2">Technician</th>
-                        <th v-for="hour in (view === 'day' ? hours : days)" :key="hour" class="px-2 py-2">{{ view === 'day' ? slotLabel(Number(hour)) : hour }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="tech in technicians" :key="tech.ulid" class="border-t border-line">
-                        <th class="px-3 py-3 text-left">{{ tech.name }}</th>
-                        <td v-for="hour in (view === 'day' ? hours : days)" :key="`${tech.ulid}-${hour}`" class="min-h-16 px-1 py-2 align-top" :class="view === 'day' && shaded(tech, slotLabel(Number(hour))) ? 'bg-slate-100' : ''" :data-tech="tech.ulid" :data-hour="view === 'day' ? String(hour).padStart(2, '0') : undefined" :data-day="view === 'week' ? hour : date">
-                            <article v-for="job in jobsFor(tech.ulid, hour)" :key="job.ulid" class="mb-1 cursor-grab rounded bg-brand/10 p-1" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
-                                <p class="font-semibold">{{ job.number }}</p>
-                                <StatusBadge :status="job.status" />
-                                <p>{{ job.title }}</p>
+        <div class="hidden min-h-0 min-w-0 overflow-hidden rounded-xl bg-surface shadow-sm ring-1 ring-line md:flex md:flex-1 md:flex-col">
+            <div v-if="technicians.length === 0" class="px-4 py-10 text-center text-sm text-muted">No active technicians.</div>
+            <div v-else class="min-h-0 flex-1 overflow-auto">
+                <div v-if="view === 'day'" class="min-w-full" :style="{ display: 'grid', gridTemplateColumns: `4.25rem repeat(${technicians.length}, minmax(16rem, 1fr))` }">
+                    <div class="sticky top-0 left-0 z-30 border-b border-line bg-canvas" />
+                    <div v-for="tech in technicians" :key="`head-${tech.ulid}`" class="sticky top-0 z-20 flex items-center gap-2 border-b border-l border-line bg-surface px-3 py-2.5">
+                        <Avatar :name="tech.name" />
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-semibold text-ink">{{ tech.name }}</p>
+                            <p class="text-xs text-muted">{{ jobsOnBoard(tech.ulid).length }} {{ jobsOnBoard(tech.ulid).length === 1 ? 'job' : 'jobs' }}</p>
+                        </div>
+                    </div>
+                    <template v-for="hour in hours" :key="`hour-${hour}`">
+                        <div class="sticky left-0 z-10 border-t border-line bg-surface px-2 pt-2 text-right text-[11px] font-semibold tabular-nums text-muted">{{ slotLabel(hour) }}</div>
+                        <div v-for="tech in technicians" :key="`${tech.ulid}-${hour}`" class="min-h-16 border-t border-l border-line p-1.5" :class="cellClass(tech, hour)" :data-tech="tech.ulid" :data-hour="String(hour).padStart(2, '0')" :data-day="date">
+                            <article v-for="job in jobsFor(tech.ulid, hour)" :key="job.ulid" class="mb-1.5 cursor-grab touch-none rounded-md border border-line border-l-4 bg-white px-2.5 py-2 shadow-sm last:mb-0" :class="accentClass(job.status)" :title="`${job.number} ${job.title}`" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="truncate text-sm font-semibold text-ink">{{ job.number }}</p>
+                                    <p class="shrink-0 text-[11px] font-semibold tabular-nums text-muted">{{ clock(job.scheduled_start_at) }}</p>
+                                </div>
+                                <p class="truncate text-xs text-ink">{{ job.title }}</p>
+                                <p v-if="job.customer" class="truncate text-[11px] text-muted">{{ job.customer }}</p>
                             </article>
-                        </td>
-                    </tr>
-                    <tr v-if="technicians.length === 0"><td class="px-3 py-6 text-slate" colspan="12">No active technicians.</td></tr>
-                </tbody>
-            </table>
+                        </div>
+                    </template>
+                </div>
+                <div v-else class="min-w-full" :style="{ display: 'grid', gridTemplateColumns: weekColumns }">
+                    <div class="sticky top-0 left-0 z-30 border-b border-line bg-canvas px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">Technician</div>
+                    <div v-for="column in days" :key="`head-${column}`" class="sticky top-0 z-20 border-b border-l border-line px-1 py-2 text-center" :class="columnActive(column) ? 'bg-brand text-white' : 'bg-canvas text-muted'">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wide">{{ weekdayParts(String(column)).name }}</span>
+                        <span class="block text-sm font-semibold tabular-nums" :class="columnActive(column) ? '' : 'text-ink'">{{ weekdayParts(String(column)).day }}</span>
+                    </div>
+                    <template v-for="tech in technicians" :key="tech.ulid">
+                        <div class="sticky left-0 z-10 flex items-start gap-2 border-t border-line bg-surface px-3 py-3">
+                            <Avatar :name="tech.name" />
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-semibold text-ink">{{ tech.name }}</p>
+                                <p class="text-xs text-muted">{{ jobsOnBoard(tech.ulid).length }} {{ jobsOnBoard(tech.ulid).length === 1 ? 'job' : 'jobs' }}</p>
+                            </div>
+                        </div>
+                        <div v-for="column in days" :key="`${tech.ulid}-${column}`" class="min-h-28 border-t border-l border-line p-1 align-top" :class="cellClass(tech, column)" :data-tech="tech.ulid" :data-day="column">
+                            <article v-for="job in jobsFor(tech.ulid, column)" :key="job.ulid" class="mb-1 cursor-grab touch-none rounded-md border border-line border-l-4 bg-white p-1.5 shadow-sm" :class="accentClass(job.status)" @pointerdown="onPointerDown(job.ulid, $event)" @pointerup="onPointerUp">
+                                <p class="text-[11px] font-semibold tabular-nums text-muted">{{ clock(job.scheduled_start_at) }}</p>
+                                <p class="truncate text-xs font-semibold text-ink">{{ job.number }}</p>
+                                <p class="truncate text-[11px] text-ink">{{ job.title }}</p>
+                            </article>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
         </div>
     </SectionError>
-    <div v-if="assignUlid !== ''" class="fixed inset-0 z-20 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="assign-title">
-        <form class="w-full max-w-md space-y-3 rounded-xl bg-white p-4" @submit.prevent="submitAssign">
-            <h2 id="assign-title" class="text-lg font-semibold">Assign</h2>
+    <Modal :open="assignUlid !== ''" :title="assigning ? `Assign ${assigning.number}` : 'Assign'" @close="assignUlid = ''">
+        <form class="space-y-3" @submit.prevent="submitAssign">
+            <p v-if="assigning" class="text-sm text-muted">{{ assigning.title }}</p>
             <Select id="dispatch_technician" v-model="assignTech" label="Technician" :options="[{ value: '', label: 'Choose' }, ...technicians.map((row) => ({ value: row.ulid, label: row.name }))]" />
             <Input id="dispatch_start" v-model="assignStart" type="datetime-local" label="Starts" />
             <Input id="dispatch_end" v-model="assignEnd" type="datetime-local" label="Ends" />
@@ -261,5 +441,6 @@ function submitAssign(): void {
                 <Button type="button" variant="ghost" @click="assignUlid = ''">Cancel</Button>
             </div>
         </form>
+    </Modal>
     </div>
 </template>

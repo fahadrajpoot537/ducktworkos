@@ -16,6 +16,7 @@ use App\Models\EquipmentServiceEvent;
 use App\Models\Subscription;
 use App\Models\Technician;
 use App\Models\User;
+use App\Models\WorkOrder;
 use App\Services\Billing\SeatCalculator;
 use App\Services\Equipment\WarrantyStatus;
 use App\Services\Operations\LosingJobs;
@@ -231,9 +232,9 @@ final class CompanyDashboard
     private function operations(Company $company, callable $allows): array
     {
         return [
-            'schedule' => $this->schedule($company, $allows('technicians.view')),
+            'schedule' => $this->schedule($company, $allows),
             'statuses' => $this->statuses(),
-            'visits' => $this->visits($company),
+            'visits' => $this->visits($company, $allows('work-orders.view') ? '/app/work-orders' : '/app/equipment'),
             'warranties' => $this->warranties($company),
             'failures' => $this->failures(),
         ];
@@ -242,8 +243,9 @@ final class CompanyDashboard
     /**
      * @return array<string, mixed>
      */
-    private function schedule(Company $company, bool $linkTechnicians): array
+    private function schedule(Company $company, callable $allows): array
     {
+        $linkTechnicians = $allows('technicians.view');
         $timezone = $company->timezone !== '' ? $company->timezone : 'UTC';
         $start = Carbon::now($timezone)->startOfDay()->utc();
         $end = Carbon::now($timezone)->endOfDay()->utc();
@@ -256,6 +258,17 @@ final class CompanyDashboard
             ->orderBy('occurred_at')
             ->limit(40)
             ->get();
+        $jobIds = [];
+
+        foreach ($events as $event) {
+            if ($event->getAttribute('source_type') === 'work_order' && is_numeric($event->getAttribute('source_id'))) {
+                $jobIds[] = (int) $event->getAttribute('source_id');
+            }
+        }
+
+        $jobUlids = $jobIds === []
+            ? []
+            : WorkOrder::query()->whereIn('id', $jobIds)->pluck('ulid', 'id')->all();
 
         /** @var array<int, array{initials: string, name: string, href: string|null, jobs: string, events: list<array{title: string, when: string, tone: string, href: string|null}>}> $rows */
         $rows = [];
@@ -282,11 +295,12 @@ final class CompanyDashboard
             if ($title === '' && $equipment instanceof Equipment) {
                 $title = trim($equipment->manufacturer.' '.($equipment->model ?? ''));
             }
+            $jobUlid = $jobUlids[(int) $event->getAttribute('source_id')] ?? null;
             $rows[$key]['events'][] = [
                 'title' => $title !== '' ? $title : 'Service visit',
                 'when' => $event->occurred_at->timezone($timezone)->format('g:i A').' · '.$this->eventLabel($event->event_type),
                 'tone' => $event->is_failure ? 'progress' : ($event->event_type === ServiceEventType::Maintenance ? 'done' : 'assigned'),
-                'href' => $equipment instanceof Equipment ? '/app/equipment/'.$equipment->ulid : null,
+                'href' => is_string($jobUlid) ? '/app/work-orders/'.$jobUlid : ($equipment instanceof Equipment ? '/app/equipment/'.$equipment->ulid : null),
             ];
         }
 
@@ -320,7 +334,7 @@ final class CompanyDashboard
         $unassigned = isset($rows[0]) ? count($rows[0]['events']) : 0;
 
         return [
-            'href' => $linkTechnicians ? '/app/technicians' : '/app/equipment',
+            'href' => $allows('dispatch.view') ? '/app/dispatch' : ($allows('work-orders.view') ? '/app/work-orders' : '/app/equipment'),
             'rows' => array_values(array_slice($rows, 0, 8, true)),
             'unassigned' => $unassigned,
         ];
@@ -376,7 +390,7 @@ final class CompanyDashboard
     /**
      * @return array{href: string, months: list<int>}
      */
-    private function visits(Company $company): array
+    private function visits(Company $company, string $href): array
     {
         $timezone = $company->timezone !== '' ? $company->timezone : 'UTC';
         $start = Carbon::now($timezone)->startOfMonth()->subMonths(11);
@@ -404,7 +418,7 @@ final class CompanyDashboard
         }
 
         return [
-            'href' => '/app/equipment',
+            'href' => $href,
             'months' => $series,
         ];
     }

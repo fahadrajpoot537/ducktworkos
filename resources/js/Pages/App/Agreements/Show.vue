@@ -76,6 +76,8 @@ function warning(state: string): string {
             <p><span class="text-slate">Annual price</span><br>{{ money(agreement.arr_cents) }}</p>
             <p><span class="text-slate">Included hours</span><br>{{ agreement.included_hours }}</p>
             <p><span class="text-slate">Materials cap</span><br>{{ money(agreement.materials_cap_cents) }}</p>
+            <p><span class="text-slate">Response hours</span><br>{{ agreement.sla_hours ?? 'None' }}</p>
+            <p class="sm:col-span-2"><span class="text-slate">Exclusions</span><br>{{ agreement.exclusions || 'None' }}</p>
             <p class="sm:col-span-2"><span class="text-slate">Notes</span><br>{{ agreement.notes || 'None' }}</p>
             <p v-if="agreement.lost_reason" class="sm:col-span-2">{{ agreement.lost_reason }}</p>
         </div>

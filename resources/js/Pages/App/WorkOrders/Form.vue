@@ -7,10 +7,13 @@ export default { layout: AppLayout };
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
 import FormErrors from '@/Components/ui/FormErrors.vue';
+import FormSection from '@/Components/ui/FormSection.vue';
 import Input from '@/Components/ui/Input.vue';
+import PageHeader from '@/Components/ui/PageHeader.vue';
 import Select from '@/Components/ui/Select.vue';
+import StickyActions from '@/Components/ui/StickyActions.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -68,18 +71,33 @@ function save(): void {
 
 <template>
     <Head :title="order ? 'Edit job' : 'New job'" />
-    <h1 class="text-2xl font-semibold text-ink">{{ order ? 'Edit job' : 'New job' }}</h1>
-    <form class="mt-6 max-w-xl space-y-4" @submit.prevent="save">
+    <PageHeader :title="order ? 'Edit job' : 'New job'" description="Who it is for, which unit, and when the crew should arrive." />
+    <form class="mt-6 space-y-4" @submit.prevent="save">
         <FormErrors :errors="form.errors" />
-        <Input id="title" v-model="form.title" label="Title" :error="form.errors.title" />
-        <Textarea id="description" v-model="form.description" label="Description" :error="form.errors.description" />
-        <Select id="customer_ulid" v-model="form.customer_ulid" label="Customer" :error="form.errors.customer_ulid" :options="[{ value: '', label: 'Choose a customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
-        <Select id="location_ulid" v-model="form.location_ulid" label="Location" :error="form.errors.location_ulid" :options="[{ value: '', label: 'Choose a location' }, ...locationOptions]" />
-        <Select id="equipment_ulid" v-model="form.equipment_ulid" label="Equipment" :error="form.errors.equipment_ulid" :options="[{ value: '', label: 'No single unit' }, ...unitOptions]" />
-        <Select id="type_ulid" v-model="form.type_ulid" label="Type" :error="form.errors.type_ulid" :options="types.map((row) => ({ value: row.ulid, label: row.name }))" />
-        <Select id="priority_ulid" v-model="form.priority_ulid" label="Priority" :error="form.errors.priority_ulid" :options="priorities.map((row) => ({ value: row.ulid, label: row.name }))" />
-        <Input id="scheduled_start_at" v-model="form.scheduled_start_at" type="datetime-local" label="Starts" :error="form.errors.scheduled_start_at" />
-        <Input id="scheduled_end_at" v-model="form.scheduled_end_at" type="datetime-local" label="Ends" :error="form.errors.scheduled_end_at" />
-        <Button type="submit" :disabled="form.processing">{{ form.processing ? 'Saving…' : 'Save' }}</Button>
+        <FormSection title="Job" description="What the crew is going out to do.">
+            <div class="sm:col-span-2">
+                <Input id="title" v-model="form.title" label="Title" :error="form.errors.title" />
+            </div>
+            <div class="sm:col-span-2">
+                <Textarea id="description" v-model="form.description" label="Description" :error="form.errors.description" />
+            </div>
+        </FormSection>
+        <FormSection title="Customer and unit" description="Locations follow the customer. Units follow the location.">
+            <Select id="customer_ulid" v-model="form.customer_ulid" label="Customer" :error="form.errors.customer_ulid" :options="[{ value: '', label: 'Choose a customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
+            <Select id="location_ulid" v-model="form.location_ulid" label="Location" :error="form.errors.location_ulid" :options="[{ value: '', label: 'Choose a location' }, ...locationOptions]" />
+            <div class="sm:col-span-2">
+                <Select id="equipment_ulid" v-model="form.equipment_ulid" label="Equipment" :error="form.errors.equipment_ulid" :options="[{ value: '', label: 'No single unit' }, ...unitOptions]" />
+            </div>
+        </FormSection>
+        <FormSection title="Schedule" description="Type and priority show on the dispatch board.">
+            <Select id="type_ulid" v-model="form.type_ulid" label="Type" :error="form.errors.type_ulid" :options="types.map((row) => ({ value: row.ulid, label: row.name }))" />
+            <Select id="priority_ulid" v-model="form.priority_ulid" label="Priority" :error="form.errors.priority_ulid" :options="priorities.map((row) => ({ value: row.ulid, label: row.name }))" />
+            <Input id="scheduled_start_at" v-model="form.scheduled_start_at" type="datetime-local" label="Starts" :error="form.errors.scheduled_start_at" />
+            <Input id="scheduled_end_at" v-model="form.scheduled_end_at" type="datetime-local" label="Ends" :error="form.errors.scheduled_end_at" />
+        </FormSection>
+        <StickyActions>
+            <Link href="/app/work-orders"><Button type="button" variant="ghost">Cancel</Button></Link>
+            <Button type="submit" :disabled="form.processing">{{ form.processing ? 'Saving…' : 'Save' }}</Button>
+        </StickyActions>
     </form>
 </template>

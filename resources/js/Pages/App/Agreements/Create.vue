@@ -13,7 +13,7 @@ import Textarea from '@/Components/ui/Textarea.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-type Template = { ulid: string; name: string; cadence: string; interval_months: number; included_hours: string; materials_cap: string; price: string };
+type Template = { ulid: string; name: string; cadence: string; interval_months: number; included_hours: string; materials_cap: string; price: string; exclusions: string; sla_hours: number | null };
 type Unit = { ulid: string; label: string; location: string };
 
 const props = defineProps<{
@@ -24,7 +24,7 @@ const props = defineProps<{
 }>();
 
 const step = ref(props.customer === '' ? 0 : 2);
-const steps = ['Customer', 'Template', 'Units', 'Dates', 'Review'];
+const steps = ['Customer', 'Template', 'Units', 'Contract', 'Review'];
 const form = useForm({
     customer_ulid: props.customer,
     template_ulid: '',
@@ -68,6 +68,8 @@ function applyTemplate(ulid: string): void {
     form.included_hours = template.included_hours;
     form.materials_cap = template.materials_cap;
     form.price = template.price;
+    form.exclusions = template.exclusions;
+    form.sla_hours = template.sla_hours === null ? '' : String(template.sla_hours);
 }
 
 function toggle(ulid: string): void {
@@ -98,7 +100,7 @@ function submit(): void {
         </div>
         <div v-else-if="step === 1" class="space-y-3">
             <Select id="agreement-template" :model-value="form.template_ulid" label="Template" :options="[{ value: '', label: 'No template' }, ...templates.map((row) => ({ value: row.ulid, label: row.name }))]" @update:model-value="applyTemplate" />
-            <p class="text-sm text-slate">A template fills the price, hours, and visit rhythm. You can change them on the next steps.</p>
+            <p class="text-sm text-slate">A template fills the price, hours, visit rhythm, response hours, and exclusions. You can change them on the next steps.</p>
         </div>
         <div v-else-if="step === 2" class="space-y-4">
             <p v-if="grouped.length === 0" class="text-sm text-slate">This customer has no units yet. Add equipment, then come back.</p>
@@ -128,6 +130,7 @@ function submit(): void {
         <div v-else class="space-y-2 text-sm text-ink">
             <p>{{ form.equipment.length }} unit{{ form.equipment.length === 1 ? '' : 's' }} from {{ form.start_date || 'the start' }} to {{ form.end_date || 'the end' }}.</p>
             <p>Price {{ form.price || '0.00' }}, {{ form.included_hours }} included hours, materials cap {{ form.materials_cap }}.</p>
+            <p>Response {{ form.sla_hours || 'none' }} hours. {{ form.exclusions || 'No exclusions.' }}</p>
             <p v-if="form.hasErrors" class="text-red-700">Fix the highlighted fields before saving. Nothing was saved.</p>
         </div>
         <div class="flex flex-wrap gap-3">

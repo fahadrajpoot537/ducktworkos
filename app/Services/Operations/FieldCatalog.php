@@ -101,6 +101,11 @@ final class FieldCatalog
             ['Indoor photo', 'photo_required', true],
             ['Customer signature', 'signature_required', true],
         ]);
+        $this->seedChecklist($companyId, 'Service visit', 'service-visit', '', '', [
+            ['Work area checked', 'check', false],
+            ['Reading', 'number', false],
+            ['Visit notes', 'text', false],
+        ]);
     }
 
     public function seedAgreements(int $companyId): void

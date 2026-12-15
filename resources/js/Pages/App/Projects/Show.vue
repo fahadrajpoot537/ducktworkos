@@ -40,7 +40,7 @@ const props = defineProps<{
     phases_profit: Array<{ ulid: string; name: string; planned_cents: number; cost_cents: number; margin_percent: number | null }>;
     history: Array<{ description: string; at: string | null }>;
     categories: string[];
-    defaults: { markup_bps: number; contingency_bps: number; retainage_bps: number };
+    defaults: { markup_bps: number; contingency_bps: number; retainage_bps: number; over_budget_percent: number };
     abilities: Record<string, boolean>;
 }>();
 
@@ -291,6 +291,7 @@ function percent(value: number | null): string {
                 <div><dt class="text-slate-500">Margin</dt><dd>{{ percent(profitability.margin_percent) }}</dd></div>
                 <div><dt class="text-slate-500">Over budget</dt><dd>{{ profitability.over_budget ? 'Yes' : 'No' }}</dd></div>
             </dl>
+            <p class="text-sm text-slate-500">Margin uses the contract or billed amount. Over budget compares actual cost with the current budget of {{ money(project.current_budget_cents) }} plus {{ defaults.over_budget_percent }} percent. Cost that lands exactly on that line is not over.</p>
             <article v-for="row in phases_profit" :key="row.ulid" class="rounded-xl bg-white p-4 text-sm shadow-sm">
                 <h2 class="font-semibold">{{ row.name }}</h2>
                 <p>Planned {{ money(row.planned_cents) }} · Actual {{ money(row.cost_cents) }} · Margin {{ percent(row.margin_percent) }}</p>
