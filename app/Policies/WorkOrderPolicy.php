@@ -12,6 +12,16 @@ final class WorkOrderPolicy
 {
     use ChecksCompanyPermission;
 
+    public function viewDispatch(User $user): bool
+    {
+        return $this->allows($user, 'dispatch.view');
+    }
+
+    public function reschedule(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'dispatch.manage', $order);
+    }
+
     public function viewAny(User $user): bool
     {
         return $this->allows($user, 'work-orders.view');

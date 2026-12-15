@@ -17,6 +17,7 @@ use App\Http\Controllers\App\CompanyNotificationController;
 use App\Http\Controllers\App\CustomerContactController;
 use App\Http\Controllers\App\CustomerController;
 use App\Http\Controllers\App\DashboardController;
+use App\Http\Controllers\App\DispatchController;
 use App\Http\Controllers\App\EquipmentActionController;
 use App\Http\Controllers\App\EquipmentController;
 use App\Http\Controllers\App\EquipmentEventController;
@@ -255,6 +256,8 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->pre
     Route::put('/settings/work-orders/rates/{laborRate}', [WorkOrderSettingsController::class, 'updateRate'])->name('app.work-order-settings.rates.update');
     Route::post('/settings/work-orders/checklists', [WorkOrderSettingsController::class, 'storeChecklist'])->name('app.work-order-settings.checklists.store');
     Route::put('/settings/work-orders/checklists/{checklistTemplate}', [WorkOrderSettingsController::class, 'updateChecklist'])->name('app.work-order-settings.checklists.update');
+    Route::get('/dispatch', [DispatchController::class, 'index'])->name('app.dispatch.index');
+    Route::post('/dispatch/{workOrder}/move', [DispatchController::class, 'move'])->name('app.dispatch.move');
     Route::get('/notifications', [CompanyNotificationController::class, 'index'])->name('app.notifications.index');
     Route::get('/quotes', [QuoteController::class, 'index'])->name('app.quotes.index');
     Route::get('/quotes/create', [QuoteController::class, 'create'])->name('app.quotes.create');
