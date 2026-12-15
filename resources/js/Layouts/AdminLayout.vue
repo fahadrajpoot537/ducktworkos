@@ -56,7 +56,7 @@ function logout(): void {
                         <Icon :name="collapsed ? 'chevron-right' : 'chevron-left'" class="size-4" />
                     </button>
                 </div>
-                <nav class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
+                <nav class="scroll-none min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
                     <Link
                         v-for="item in items"
                         :key="item.href"

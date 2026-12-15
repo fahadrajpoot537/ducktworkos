@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 
 const props = defineProps<{
-    columns: Array<{ key: string; label: string }>;
+    columns: Array<{ key: string; label: string; sort?: boolean; sortKey?: string }>;
     rows: Array<Record<string, unknown>>;
     search?: string;
     searchPlaceholder?: string;
@@ -11,6 +11,8 @@ const props = defineProps<{
     params?: Record<string, string>;
     links?: Array<{ url: string | null; label: string; active: boolean }>;
     total?: number;
+    sort?: string;
+    direction?: string;
 }>();
 
 const query = ref(props.search ?? '');
@@ -24,11 +26,36 @@ function pageLabel(label: string): string {
         .replaceAll('&raquo;', '»');
 }
 
+function queryParams(search: string, sort = props.sort ?? '', direction = props.direction ?? ''): Record<string, string> {
+    const extra = Object.fromEntries(Object.entries(props.params ?? {}).filter(([, item]) => item !== ''));
+
+    if (search !== '') {
+        extra.search = search;
+    }
+
+    if (sort !== '') {
+        extra.sort = sort;
+        extra.direction = direction === 'asc' ? 'asc' : 'desc';
+    }
+
+    return extra;
+}
+
+function toggleSort(column: { key: string; sortKey?: string }): void {
+    const name = column.sortKey ?? column.key;
+    const direction = props.sort === name && props.direction === 'asc' ? 'desc' : 'asc';
+    router.get(window.location.pathname, queryParams(query.value, name, direction), {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+        only: props.only,
+    });
+}
+
 watch(query, (value) => {
     window.clearTimeout(timer);
     timer = window.setTimeout(() => {
-        const extra = Object.fromEntries(Object.entries(props.params ?? {}).filter(([, item]) => item !== ''));
-        router.get(window.location.pathname, { ...extra, search: value }, {
+        router.get(window.location.pathname, queryParams(value), {
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -71,7 +98,13 @@ watch(query, (value) => {
             <table class="w-full min-w-[40rem] text-left text-sm">
                 <thead class="text-[10px] tracking-[0.5px] text-brand/60 uppercase">
                     <tr class="border-b border-brand/10">
-                        <th v-for="column in columns" :key="column.key" class="px-4 py-2.5 font-bold">{{ column.label }}</th>
+                        <th v-for="column in columns" :key="column.key" class="px-4 py-2.5 font-bold">
+                            <button v-if="column.sort" type="button" class="inline-flex items-center gap-1" @click="toggleSort(column)">
+                                {{ column.label }}
+                                <span v-if="sort === (column.sortKey ?? column.key)" class="text-brand">{{ direction === 'asc' ? '↑' : '↓' }}</span>
+                            </button>
+                            <template v-else>{{ column.label }}</template>
+                        </th>
                         <th class="px-4 py-3 font-semibold"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>

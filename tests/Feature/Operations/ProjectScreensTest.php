@@ -375,3 +375,33 @@ it('keeps project list and show query counts flat', function () {
     Cache::flush();
     assertQueryCount(30, fn () => $this->actingAs($admin)->get('/app/projects/'.$project->ulid)->assertOk());
 });
+
+it('keeps project list filters in the url and ignores an unknown sort', function () {
+    [$admin, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+    $customer = Customer::factory()->create();
+    $other = Customer::factory()->create();
+    $workflow = app(ProjectWorkflow::class);
+    $early = $workflow->createManual($company, $customer, null, 'Alpha roof', null, '2026-01-01', null, $admin);
+    $late = $workflow->createManual($company, $other, null, 'Zulu roof', null, '2026-06-01', null, $admin);
+
+    $this->actingAs($admin)->get('/app/projects?date_from=2026-05-01&date_to=2026-12-31&customer='.$other->ulid)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.date_from', '2026-05-01')
+            ->where('filters.date_to', '2026-12-31')
+            ->where('filters.customer', $other->ulid)
+            ->has('projects.data', 1)
+            ->where('projects.data.0.number', $late->number));
+
+    $this->actingAs($admin)->get('/app/projects?sort=title&direction=asc')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.sort', 'title')
+            ->where('filters.direction', 'asc')
+            ->where('projects.data.0.number', $early->number));
+
+    $this->actingAs($admin)->get('/app/projects?sort=id&direction=asc&date_from=not-a-date')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('filters.sort', '')->where('filters.date_from', ''));
+});

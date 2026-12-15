@@ -55,6 +55,16 @@ final class ProjectController extends Controller
         $status = $request->string('status')->toString();
         $customer = $request->string('customer')->toString();
         $search = $request->string('search')->toString();
+        $from = $this->day($request, 'date_from');
+        $to = $this->day($request, 'date_to');
+        $sort = $request->string('sort')->toString();
+        $direction = $request->string('direction')->toString() === 'asc' ? 'asc' : 'desc';
+        $sortable = ['number', 'title', 'status', 'start_date', 'estimated_total_cents'];
+
+        if (! in_array($sort, $sortable, true)) {
+            $sort = '';
+        }
+
         $projects = Project::query()
             ->with('customer:id,ulid,name')
             ->when($status !== '', fn ($query) => $query->where('status', $status))
@@ -66,7 +76,10 @@ final class ProjectController extends Controller
                         ->orWhereHas('customer', fn ($customers) => $customers->where('name', 'like', '%'.$search.'%'));
                 });
             })
-            ->orderByDesc('id')
+            ->when($from !== '', fn ($query) => $query->whereRaw('coalesce(start_date, date(created_at)) >= ?', [$from]))
+            ->when($to !== '', fn ($query) => $query->whereRaw('coalesce(start_date, date(created_at)) <= ?', [$to]))
+            ->when($sort === '', fn ($query) => $query->orderByDesc('id'))
+            ->when($sort !== '', fn ($query) => $query->orderBy($sort, $direction)->orderByDesc('id'))
             ->paginate(15)
             ->withQueryString()
             ->through(fn (Project $project): array => [
@@ -81,7 +94,15 @@ final class ProjectController extends Controller
 
         return Inertia::render('App/Projects/Index', [
             'projects' => $projects,
-            'filters' => ['status' => $status, 'customer' => $customer, 'search' => $search],
+            'filters' => [
+                'status' => $status,
+                'customer' => $customer,
+                'search' => $search,
+                'date_from' => $from,
+                'date_to' => $to,
+                'sort' => $sort,
+                'direction' => $sort === '' ? '' : $direction,
+            ],
             'customers' => Customer::query()->orderBy('name')->get(['ulid', 'name']),
             'statuses' => $this->statusOptions(),
         ]);
@@ -583,6 +604,17 @@ final class ProjectController extends Controller
             'value' => $status->value,
             'label' => $this->statusLabel($status->value),
         ], ProjectStatus::cases());
+    }
+
+    private function day(Request $request, string $key): string
+    {
+        $value = $request->string($key)->toString();
+
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) !== 1) {
+            return '';
+        }
+
+        return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $value : '';
     }
 
     private function statusLabel(string $status): string

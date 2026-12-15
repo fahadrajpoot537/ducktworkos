@@ -8,6 +8,7 @@ export default { layout: AppLayout };
 import Badge from '@/Components/ui/Badge.vue';
 import Button from '@/Components/ui/Button.vue';
 import DataTable from '@/Components/ui/DataTable.vue';
+import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
@@ -18,7 +19,7 @@ type Row = { ulid: string; number: string; title: string; customer: string | nul
 
 const props = defineProps<{
     projects: Paginated<Row>;
-    filters: { status: string; customer: string; search: string };
+    filters: { status: string; customer: string; search: string; date_from: string; date_to: string; sort: string; direction: string };
     customers: Array<{ ulid: string; name: string }>;
     statuses: Array<{ value: string; label: string }>;
 }>();
@@ -31,9 +32,18 @@ function money(cents: number): string {
     return `$${Math.floor(cents / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
 }
 
+function query(): Record<string, string> {
+    return Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value !== ''));
+}
+
 function apply(): void {
     loading.value = true;
-    router.get('/app/projects', { ...filters.value }, { preserveState: true, onFinish: () => { loading.value = false; } });
+    router.get('/app/projects', query(), { preserveState: true, replace: true, onFinish: () => { loading.value = false; } });
+}
+
+function reset(): void {
+    filters.value = { status: '', customer: '', search: '', date_from: '', date_to: '', sort: '', direction: '' };
+    apply();
 }
 </script>
 
@@ -46,18 +56,25 @@ function apply(): void {
         </div>
         <Link v-if="can.includes('projects.create')" href="/app/projects/create"><Button>New project</Button></Link>
     </div>
-    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3" @submit.prevent="apply">
+    <form class="mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="apply">
         <Select id="project-status" v-model="filters.status" label="Status" :options="[{ value: '', label: 'Any status' }, ...statuses]" />
         <Select id="project-customer" v-model="filters.customer" label="Customer" :options="[{ value: '', label: 'Any customer' }, ...customers.map((row) => ({ value: row.ulid, label: row.name }))]" />
-        <div class="flex items-end"><Button type="submit" :disabled="loading">{{ loading ? 'Loading…' : 'Apply filters' }}</Button></div>
+        <Input id="project-from" v-model="filters.date_from" type="date" label="From" />
+        <Input id="project-to" v-model="filters.date_to" type="date" label="To" />
+        <div class="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
+            <Button type="submit" :disabled="loading">{{ loading ? 'Loading…' : 'Apply filters' }}</Button>
+            <Button type="button" variant="ghost" :disabled="loading" @click="reset">Reset</Button>
+        </div>
     </form>
     <SectionError class="mt-6">
         <DataTable
-            :columns="[{ key: 'number', label: 'Number' }, { key: 'title', label: 'Title' }, { key: 'customer', label: 'Customer' }, { key: 'status_label', label: 'Status' }, { key: 'estimated_total_cents', label: 'Estimate' }]"
+            :columns="[{ key: 'number', label: 'Number', sort: true }, { key: 'title', label: 'Title', sort: true }, { key: 'customer', label: 'Customer' }, { key: 'status_label', label: 'Status', sort: true, sortKey: 'status' }, { key: 'estimated_total_cents', label: 'Estimate', sort: true }]"
             :rows="projects.data"
             :search="filters.search"
             search-placeholder="Search number, title, or customer"
-            :params="{ status: filters.status, customer: filters.customer }"
+            :sort="filters.sort"
+            :direction="filters.direction"
+            :params="{ status: filters.status, customer: filters.customer, date_from: filters.date_from, date_to: filters.date_to }"
             :links="projects.links"
             :total="projects.total"
             :only="['projects']"

@@ -222,6 +222,50 @@ it('warns near a cap and only flags usage that goes over it', function () {
     expect($usage->forAgreement($agreement->fresh() ?? $agreement)['material_state'])->toBe('over');
 });
 
+it('computes contract margin from an active agreement and its job costs', function () {
+    [$admin, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+    $customer = Customer::factory()->create();
+    $location = Location::factory()->create(['customer_id' => $customer->id]);
+    $equipment = Equipment::factory()->create(['location_id' => $location->id]);
+    $agreement = app(AgreementWorkflow::class)->create($company, $customer, now()->toDateString(), now()->addYear()->toDateString(), 10000, 'annual', '1.00', 1000, null, null, null, false, [[
+        'equipment' => $equipment, 'cadence' => 'annual', 'interval_months' => 12,
+    ]], null);
+    app(AgreementWorkflow::class)->activate($agreement, $admin);
+    app(AgreementWorkflow::class)->generateDueWorkOrders($agreement->fresh() ?? $agreement, $admin);
+    $visit = AgreementVisit::query()->where('status', 'work_order_created')->firstOrFail();
+    $technician = new Technician([
+        'first_name' => 'Ada',
+        'last_name' => 'Lovelace',
+        'status' => TechnicianStatus::Active,
+    ]);
+    $technician->save();
+    $labor = new WorkOrderLaborEntry([
+        'minutes' => 60,
+        'hourly_rate_cents' => 6000,
+        'billable' => true,
+    ]);
+    $labor->setAttribute('work_order_id', $visit->work_order_id);
+    $labor->setAttribute('technician_id', $technician->id);
+    $labor->save();
+    $material = new WorkOrderMaterialEntry([
+        'description' => 'Belt',
+        'quantity' => '1',
+        'unit_cost_cents' => 1000,
+        'unit_price_cents' => 1000,
+    ]);
+    $material->setAttribute('work_order_id', $visit->work_order_id);
+    $material->save();
+    Cache::flush();
+
+    $this->actingAs($admin)->get('/app/agreements/health')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('health.value_cents', 10000)
+            ->where('health.cost_cents', 7000)
+            ->where('health.contract_margin_percent', 30));
+});
+
 it('places a renewal in the first matching bucket and caches health by company', function () {
     [$admin, $company] = workspace();
     app(TenantContext::class)->set($company->id);

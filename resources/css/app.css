@@ -91,6 +91,15 @@
     }
 }
 
+.scroll-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.scroll-none::-webkit-scrollbar {
+    display: none;
+}
+
 .brand-panel {
     background-color: var(--brand-navy);
     background-image:
