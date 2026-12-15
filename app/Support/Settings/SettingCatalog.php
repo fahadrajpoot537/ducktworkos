@@ -15,6 +15,7 @@ final class SettingCatalog
     {
         return [
             'work_orders.tax_rate_bps' => self::integer('Tax rate (basis points)', 'Jobs', 0, 'bps', 0, 10000),
+            'work_orders.invoice_due_days' => self::integer('Invoice due (days)', 'Jobs', 14, 'days', 0, 365),
             'work_orders.availability_policy' => [
                 'label' => 'Availability check',
                 'group' => 'Jobs',

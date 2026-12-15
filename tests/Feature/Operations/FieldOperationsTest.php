@@ -280,7 +280,8 @@ it('hides a quote whose public token is wrong or expired', function () {
 
     $sent['quote']->forceFill(['public_token_expires_at' => now()->subMinute()])->save();
 
-    expect(fn () => $docs->findByToken($sent['token']))->toThrow(NotFoundHttpException::class);
+    expect($docs->findByToken($sent['token'])->id)->toBe($quote->id);
+    $this->get('/quote/'.$sent['token'])->assertOk()->assertSee('"expired":true', false);
 });
 
 it('sends each renewal reminder once', function () {

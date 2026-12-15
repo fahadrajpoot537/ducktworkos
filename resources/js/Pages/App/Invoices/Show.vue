@@ -29,8 +29,9 @@ const props = defineProps<{
         void_reason: string | null;
         issued_at: string | null;
         due_at: string | null;
+        overdue: boolean;
         items: { description: string; quantity: string; unit_price_cents: number; line_total_cents: number }[];
-        payments: { amount_cents: number; method: string; reference: string | null }[];
+        payments: { ulid: string; amount_cents: number; method: string; reference: string | null; reversed: boolean }[];
     };
 }>();
 
@@ -49,6 +50,7 @@ const editor = useForm({
 });
 const payment = useForm({ amount_cents: '', method: 'cash', reference: '', invoice: '' });
 const voidForm = useForm({ reason: '' });
+const reverse = useForm({ reason: '' });
 
 function money(cents: number): string {
     const abs = Math.abs(cents);
@@ -61,7 +63,7 @@ function saveLines(): void {
 }
 
 function send(): void {
-    router.post(`/app/invoices/${props.invoice.ulid}/send`);
+    router.post(`/app/invoices/${props.invoice.ulid}/send`, draft.value ? {} : { client_uuid: crypto.randomUUID() });
 }
 
 function recordPayment(): void {
@@ -70,6 +72,22 @@ function recordPayment(): void {
 
 function voidInvoice(): void {
     voidForm.post(`/app/invoices/${props.invoice.ulid}/void`);
+}
+
+function discard(): void {
+    router.post(`/app/invoices/${props.invoice.ulid}/discard`);
+}
+
+function duplicate(): void {
+    router.post(`/app/invoices/${props.invoice.ulid}/duplicate`);
+}
+
+function reversePayment(ulid: string): void {
+    reverse.post(`/app/invoices/${props.invoice.ulid}/payments/${ulid}/reverse`);
+}
+
+function statusLabel(status: string, overdue: boolean): string {
+    return overdue ? 'overdue' : status.replaceAll('_', ' ');
 }
 
 function statusClass(status: string): string {
@@ -92,11 +110,14 @@ function statusClass(status: string): string {
             <div>
                 <Link class="block text-[11px] font-semibold text-brand underline" href="/app/invoices">Invoices</Link>
                 <h1 class="mt-1 inline-block border-b-4 border-accent pb-0.5 text-2xl font-bold text-brand">{{ invoice.number }}</h1>
-                <p class="mt-1.5 text-xs text-brand/70">{{ invoice.customer }} · <span class="capitalize">{{ invoice.status.replaceAll('_', ' ') }}</span></p>
+                <p class="mt-1.5 text-xs text-brand/70">{{ invoice.customer }} · <span class="capitalize">{{ statusLabel(invoice.status, invoice.overdue) }}</span></p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <a v-if="can.includes('service-invoices.view')" :href="`/app/invoices/${invoice.ulid}/pdf`"><Button type="button" variant="ghost">Download PDF</Button></a>
                 <Button v-if="draft && can.includes('service-invoices.send')" type="button" @click="send">Send</Button>
+                <Button v-if="payable && can.includes('service-invoices.send')" type="button" variant="ghost" @click="send">Resend</Button>
+                <Button v-if="draft && can.includes('service-invoices.create')" type="button" variant="danger" @click="discard">Discard draft</Button>
+                <Button v-if="can.includes('service-invoices.create')" type="button" variant="ghost" @click="duplicate">Duplicate as draft</Button>
             </div>
         </div>
 
@@ -222,11 +243,15 @@ function statusClass(status: string): string {
                     <section v-if="invoice.payments.length > 0" class="rounded-xl bg-white p-5 shadow-sm">
                         <h2 class="border-b border-brand/10 pb-3 text-sm font-bold text-brand">Payments</h2>
                         <ul class="mt-3 space-y-2 text-xs">
-                            <li v-for="(row, index) in invoice.payments" :key="index" class="flex justify-between gap-3 text-brand">
-                                <span class="capitalize">{{ row.method }}<span v-if="row.reference"> · {{ row.reference }}</span></span>
+                            <li v-for="row in invoice.payments" :key="row.ulid" class="flex flex-wrap items-center justify-between gap-3 text-brand">
+                                <span class="capitalize">{{ row.method }}<span v-if="row.reference"> · {{ row.reference }}</span><span v-if="row.reversed"> · reversed</span></span>
                                 <span class="font-bold">{{ money(row.amount_cents) }}</span>
+                                <Button v-if="!row.reversed && can.includes('service-invoices.record-payment')" type="button" variant="ghost" :disabled="reverse.processing" @click="reversePayment(row.ulid)">Reverse</Button>
                             </li>
                         </ul>
+                        <form v-if="can.includes('service-invoices.record-payment')" class="mt-3 space-y-3" @submit.prevent>
+                            <Input id="reverse_reason" v-model="reverse.reason" label="Reason for reversing a payment" :error="reverse.errors.reason" />
+                        </form>
                     </section>
 
                     <form v-if="invoice.status !== 'void' && can.includes('service-invoices.void')" class="space-y-3 rounded-xl bg-white p-5 shadow-sm" @submit.prevent="voidInvoice">

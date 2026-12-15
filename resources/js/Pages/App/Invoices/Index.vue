@@ -22,6 +22,7 @@ type Row = {
     balance_cents: number;
     issued_at: string | null;
     due_at: string | null;
+    overdue: boolean;
 };
 
 const props = defineProps<{
@@ -112,8 +113,8 @@ function statusClass(status: string, due: string | null): string {
     return 'border border-brand/25 text-brand';
 }
 
-function label(status: string): string {
-    return status.replaceAll('_', ' ');
+function label(status: string, overdue = false): string {
+    return overdue ? 'overdue' : status.replaceAll('_', ' ');
 }
 
 function apply(): void {
@@ -235,7 +236,7 @@ function count(value: string): number {
                                     <td class="px-2 py-3 text-[11px] text-brand/80">{{ invoice.due_at ?? '—' }}</td>
                                     <td class="px-2 py-3 text-right text-xs font-semibold text-brand">{{ money(invoice.total_cents) }}</td>
                                     <td class="px-2 py-3">
-                                        <span class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-medium capitalize" :class="statusClass(invoice.status, invoice.due_at)">{{ label(invoice.status) }}</span>
+                                        <span class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-medium capitalize" :class="statusClass(invoice.status, invoice.due_at)">{{ label(invoice.status, invoice.overdue) }}</span>
                                     </td>
                                 </tr>
                                 <tr v-if="visible.length === 0">
@@ -280,7 +281,7 @@ function count(value: string): number {
                         <h2 class="text-sm font-bold text-brand">{{ current.number }}</h2>
                         <p class="text-[11px] text-brand/60">{{ current.customer }}</p>
                     </div>
-                    <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold capitalize" :class="statusClass(current.status, current.due_at)">{{ label(current.status) }}</span>
+                    <span class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold capitalize" :class="statusClass(current.status, current.due_at)">{{ label(current.status, current.overdue) }}</span>
                 </div>
                 <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-brand/10 pt-4 text-[11px]">
                     <div>

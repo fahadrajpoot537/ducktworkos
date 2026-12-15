@@ -1,6 +1,6 @@
 # Progress
 
-ITEM 1 and ITEM 2 are done. Resume from **ITEM 3**.
+ITEM 1, ITEM 2, and ITEM 3 are done. Resume from **ITEM 4**.
 
 Verified in the browser on Northwind Mechanical, then fixed what failed:
 
@@ -21,7 +21,7 @@ Fixes in this item: the phase and milestone dropdowns follow the latest page dat
 
 - [x] ITEM 1: Verify Projects (commit 2d5352a) is really complete
 - [x] ITEM 2: Functional matrix. `FunctionalMatrixTest` passed (3 tests, 2114 assertions): pages, writes, platform 404/200, and a cross-tenant customer 404. See docs/functional-matrix.md. Invoice payment, quote decision, user invite lifecycle, and catalog deactivate are ITEM 3.
-- [ ] ITEM 3: Lifecycles
+- [x] ITEM 3: Lifecycles. `LifecycleTest` passed. Invoice draft edit, discard, send, resend of the same PDF, partial, paid, overdue badge (status stays sent), void, payment reversal, and duplicate. Quote expiry on the office page and the public page, a second expire changes nothing, edit blocked, duplicate. Job notes stay append-only, hold then Resume, edit blocked after completion. An active agreement cannot be edited. Invite, resend, revoke, disable, and enable leave the user row in place. A catalog row can be deactivated and cannot be deleted. Quote send/convert-once and the technician seat limit were re-run and passed.
 - [ ] ITEM 4: Automated tests
 - [ ] ITEM 5: Design system on every remaining page
 - [ ] ITEM 6: Playwright end-to-end

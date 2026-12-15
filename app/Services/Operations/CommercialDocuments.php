@@ -206,11 +206,65 @@ final class CommercialDocuments
     {
         $quote = Quote::query()->withoutGlobalScopes()->where('public_token_hash', hash('sha256', $token))->first();
 
-        if (! $quote instanceof Quote || $quote->public_token_expires_at === null || $quote->public_token_expires_at->isPast()) {
+        if (! $quote instanceof Quote) {
             abort(404);
         }
 
         return $quote;
+    }
+
+    public function quoteHasLapsed(Quote $quote): bool
+    {
+        if ($quote->status === QuoteStatus::Expired) {
+            return true;
+        }
+
+        if ($quote->status !== QuoteStatus::Sent) {
+            return false;
+        }
+
+        if ($quote->valid_until !== null && $quote->valid_until->toDateString() < now()->toDateString()) {
+            return true;
+        }
+
+        return $quote->public_token_expires_at !== null && $quote->public_token_expires_at->isPast();
+    }
+
+    public function displayedQuoteStatus(Quote $quote): string
+    {
+        if ($quote->status === QuoteStatus::Sent && $this->quoteHasLapsed($quote)) {
+            return QuoteStatus::Expired->value;
+        }
+
+        return $quote->status->value;
+    }
+
+    public function expireQuotes(): int
+    {
+        $today = now()->toDateString();
+        $changed = 0;
+
+        Quote::query()->withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('status', QuoteStatus::Sent->value)
+            ->where(function ($query) use ($today): void {
+                $query->where(function ($query) use ($today): void {
+                    $query->whereNotNull('valid_until')->whereDate('valid_until', '<', $today);
+                })->orWhere(function ($query): void {
+                    $query->whereNotNull('public_token_expires_at')->where('public_token_expires_at', '<', now());
+                });
+            })
+            ->orderBy('id')
+            ->chunkById(100, function ($quotes) use (&$changed): void {
+                foreach ($quotes as $quote) {
+                    $changed += Quote::query()->withoutGlobalScopes()
+                        ->whereKey($quote->id)
+                        ->where('status', QuoteStatus::Sent->value)
+                        ->update(['status' => QuoteStatus::Expired->value]);
+                }
+            });
+
+        return $changed;
     }
 
     public function decideQuote(Quote $quote, string $decision, string $name, string $ip): Quote
@@ -222,8 +276,12 @@ final class CommercialDocuments
         return DB::transaction(function () use ($quote, $decision, $name, $ip): Quote {
             $locked = Quote::query()->withoutGlobalScopes()->whereKey($quote->id)->lockForUpdate()->first();
 
-            if (! $locked instanceof Quote || $locked->status !== QuoteStatus::Sent) {
-                throw ValidationException::withMessages(['quote' => 'This quote can no longer be updated.']);
+            if (! $locked instanceof Quote || $locked->status !== QuoteStatus::Sent || $this->quoteHasLapsed($locked)) {
+                $message = $locked instanceof Quote && $this->quoteHasLapsed($locked)
+                    ? 'This quote has expired.'
+                    : 'This quote can no longer be updated.';
+
+                throw ValidationException::withMessages(['quote' => $message]);
             }
 
             $locked->setAttribute('status', $decision === 'accepted' ? QuoteStatus::Accepted : QuoteStatus::Declined);
@@ -314,8 +372,15 @@ final class CommercialDocuments
                 throw ValidationException::withMessages(['invoice' => 'Only a draft invoice can be sent.']);
             }
 
+            $company = Company::query()->find($locked->getAttribute('company_id'));
             $locked->setAttribute('issued_at', now());
             $locked->setAttribute('status', ServiceInvoiceStatus::Sent);
+
+            if ($locked->due_at === null && $company instanceof Company) {
+                $days = $this->settings->integer($company, 'work_orders.invoice_due_days');
+                $locked->setAttribute('due_at', now()->addDays($days)->toDateString());
+            }
+
             $locked->setAttribute('pdf_path', null);
             $locked->save();
             $this->pdf($locked);
@@ -367,10 +432,8 @@ final class CommercialDocuments
             $payment->setAttribute('service_invoice_id', $locked->id);
             $payment->setAttribute('recorded_by', (int) $actor->company_id === (int) $locked->getAttribute('company_id') ? $actor->id : null);
             $payment->save();
-            $locked->setAttribute('amount_paid_cents', $locked->amount_paid_cents + $amountCents);
-            $locked->setAttribute('status', $this->paidStatus($locked));
             $locked->setAttribute('pdf_path', null);
-            $locked->save();
+            $this->syncPaid($locked);
             $this->audit->log('service_invoices.payment', 'A payment was recorded on '.$locked->number.'.', $locked);
 
             return $locked;
@@ -395,6 +458,122 @@ final class CommercialDocuments
             $locked->setAttribute('pdf_path', null);
             $locked->save();
             $this->audit->log('service_invoices.voided', 'Invoice '.$locked->number.' was voided.', $locked);
+
+            return $locked;
+        });
+    }
+
+    public function resendInvoice(ServiceInvoice $invoice): ServiceInvoice
+    {
+        return DB::transaction(function () use ($invoice): ServiceInvoice {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || ! in_array($locked->status, [ServiceInvoiceStatus::Sent, ServiceInvoiceStatus::PartiallyPaid, ServiceInvoiceStatus::Paid], true)) {
+                throw ValidationException::withMessages(['invoice' => 'Only a sent invoice can be sent again. Nothing was saved.']);
+            }
+
+            $this->pdf($locked);
+
+            return $locked->fresh() ?? $locked;
+        });
+    }
+
+    public function discardDraft(ServiceInvoice $invoice): void
+    {
+        DB::transaction(function () use ($invoice): void {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || $locked->status !== ServiceInvoiceStatus::Draft) {
+                throw ValidationException::withMessages(['invoice' => 'Only a draft invoice can be discarded. Nothing was saved.']);
+            }
+
+            if (ServicePayment::query()->where('service_invoice_id', $locked->id)->exists()) {
+                throw ValidationException::withMessages(['invoice' => 'This invoice has a payment and cannot be discarded. Nothing was saved.']);
+            }
+
+            $number = $locked->number;
+            $locked->delete();
+            $this->audit->log('service_invoices.discarded', 'Invoice '.$number.' was discarded.', $locked);
+        });
+    }
+
+    public function duplicateInvoice(ServiceInvoice $invoice): ServiceInvoice
+    {
+        $company = Company::query()->find($invoice->getAttribute('company_id'));
+        $customer = Customer::query()->find($invoice->getAttribute('customer_id'));
+        $items = ServiceInvoiceItem::query()->where('service_invoice_id', $invoice->id)->orderBy('sort')->get();
+
+        if (! $company instanceof Company || ! $customer instanceof Customer || $items->isEmpty()) {
+            throw ValidationException::withMessages(['invoice' => 'This invoice cannot be copied.']);
+        }
+
+        $lines = [];
+
+        foreach ($items as $item) {
+            $lines[] = [
+                'description' => $item->description,
+                'quantity' => (string) $item->quantity,
+                'unit_price_cents' => $item->unit_price_cents,
+            ];
+        }
+
+        return $this->storeInvoice($company, $customer, $lines, 'service', null, null);
+    }
+
+    public function duplicateQuote(Quote $quote): Quote
+    {
+        $customer = Customer::query()->find($quote->getAttribute('customer_id'));
+        $items = QuoteItem::query()->where('quote_id', $quote->id)->orderBy('sort')->get();
+
+        if (! $customer instanceof Customer || $items->isEmpty()) {
+            throw ValidationException::withMessages(['quote' => 'This quote cannot be copied.']);
+        }
+
+        $lines = [];
+
+        foreach ($items as $item) {
+            $lines[] = [
+                'description' => $item->description,
+                'quantity' => (string) $item->quantity,
+                'unit_price_cents' => $item->unit_price_cents,
+            ];
+        }
+
+        $locationId = $quote->getAttribute('location_id');
+
+        return $this->createStandaloneQuote($customer, is_numeric($locationId) ? (int) $locationId : null, $lines, $quote->valid_until?->toDateString());
+    }
+
+    public function reversePayment(ServiceInvoice $invoice, ServicePayment $payment, string $reason, User $actor): ServiceInvoice
+    {
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reason is required.']);
+        }
+
+        return DB::transaction(function () use ($invoice, $payment, $reason, $actor): ServiceInvoice {
+            $locked = ServiceInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
+            $row = ServicePayment::query()->whereKey($payment->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof ServiceInvoice || ! $row instanceof ServicePayment || (int) $row->getAttribute('service_invoice_id') !== (int) $locked->id) {
+                throw ValidationException::withMessages(['reason' => 'That payment is not on this invoice. Nothing was saved.']);
+            }
+
+            if (in_array($locked->status, [ServiceInvoiceStatus::Draft, ServiceInvoiceStatus::Void], true)) {
+                throw ValidationException::withMessages(['reason' => 'This invoice cannot have a payment reversed. Nothing was saved.']);
+            }
+
+            if ($row->reversed_at !== null) {
+                throw ValidationException::withMessages(['reason' => 'This payment is already reversed. Nothing was saved.']);
+            }
+
+            $row->forceFill([
+                'reversed_at' => now(),
+                'reverse_reason' => $reason,
+                'reversed_by' => (int) $actor->company_id === (int) $locked->getAttribute('company_id') ? $actor->id : null,
+            ])->save();
+            $locked->setAttribute('pdf_path', null);
+            $this->syncPaid($locked);
+            $this->audit->log('service_invoices.payment_reversed', 'A payment on '.$locked->number.' was reversed.', $locked, ['reason' => $reason]);
 
             return $locked;
         });
@@ -505,6 +684,17 @@ final class CommercialDocuments
             'total' => $subtotal + $tax,
             'lines' => $priced,
         ];
+    }
+
+    private function syncPaid(ServiceInvoice $invoice): void
+    {
+        $paid = (int) ServicePayment::query()
+            ->where('service_invoice_id', $invoice->id)
+            ->whereNull('reversed_at')
+            ->sum('amount_cents');
+        $invoice->setAttribute('amount_paid_cents', $paid);
+        $invoice->setAttribute('status', $this->paidStatus($invoice));
+        $invoice->save();
     }
 
     private function paidStatus(ServiceInvoice $invoice): ServiceInvoiceStatus

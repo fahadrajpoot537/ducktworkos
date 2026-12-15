@@ -11,6 +11,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 
 const props = defineProps<{
     token: string;
+    expired: boolean;
     quote: {
         number: string;
         company: string;
@@ -42,7 +43,8 @@ function choose(decision: 'accepted' | 'declined'): void {
         <li v-for="item in quote.items" :key="item.description">{{ item.description }} · {{ item.quantity }} · {{ money(item.line_total_cents) }} {{ quote.currency }}</li>
     </ul>
     <p class="mt-3 font-semibold">Total {{ money(quote.total_cents) }} {{ quote.currency }}</p>
-    <form class="mt-6 space-y-3" @submit.prevent="choose('accepted')">
+    <p v-if="expired" class="mt-6 text-sm font-semibold text-ink">This quote has expired.</p>
+    <form v-else class="mt-6 space-y-3" @submit.prevent="choose('accepted')">
         <Input id="name" v-model="form.name" label="Your name" :error="form.errors.name" />
         <div class="flex gap-2">
             <Button type="submit" :disabled="form.processing">Accept</Button>

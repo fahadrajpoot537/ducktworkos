@@ -74,6 +74,7 @@ function money(cents: number): string {
             <Button type="submit" :disabled="editor.processing">Save draft</Button>
         </form>
         <Button v-if="(quote.status === 'draft' || quote.status === 'sent') && can.includes('quotes.send')" type="button" @click="sendQuote">{{ quote.status === 'sent' ? 'Send a new link' : 'Send quote' }}</Button>
+        <Button v-if="can.includes('quotes.create')" type="button" variant="ghost" @click="router.post(`/app/quotes/${quote.ulid}/duplicate`)">Duplicate as draft</Button>
         <form v-if="quote.status === 'accepted' && can.includes('work-orders.create')" class="grid gap-3 sm:grid-cols-3" @submit.prevent="convert.post(`/app/quotes/${quote.ulid}/work-order`)">
             <Select id="type_ulid" v-model="convert.type_ulid" label="Job type" :options="[{ value: '', label: 'Choose' }, ...types.map((row) => ({ value: row.ulid, label: row.name }))]" :error="convert.errors.type_ulid" />
             <Select id="priority_ulid" v-model="convert.priority_ulid" label="Priority" :options="[{ value: '', label: 'Choose' }, ...priorities.map((row) => ({ value: row.ulid, label: row.name }))]" :error="convert.errors.priority_ulid" />

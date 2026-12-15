@@ -9,10 +9,12 @@ use App\Enums\WorkOrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\ServiceInvoiceGenerateRequest;
 use App\Http\Requests\App\ServiceInvoicePaymentRequest;
+use App\Http\Requests\App\ServiceInvoiceReversalRequest;
 use App\Http\Requests\App\ServiceInvoiceUpdateRequest;
 use App\Http\Requests\App\ServiceInvoiceVoidRequest;
 use App\Mail\ServiceInvoiceMail;
 use App\Models\Company;
+use App\Models\CompanyNotification;
 use App\Models\Customer;
 use App\Models\ServiceInvoice;
 use App\Models\ServiceInvoiceItem;
@@ -72,6 +74,7 @@ final class ServiceInvoiceController extends Controller
                 'balance_cents' => $invoice->total_cents - $invoice->amount_paid_cents,
                 'issued_at' => $invoice->issued_at?->toDateString(),
                 'due_at' => $invoice->due_at?->toDateString(),
+                'overdue' => $this->isOverdue($invoice),
             ]),
             'summary' => $this->summary($customers),
             'filters' => [
@@ -105,7 +108,7 @@ final class ServiceInvoiceController extends Controller
         $serviceInvoice->load([
             'customer:id,name,billing_email,email',
             'items:id,service_invoice_id,description,quantity,unit_price_cents,line_total_cents,sort',
-            'payments:id,service_invoice_id,amount_cents,method,reference,created_at',
+            'payments:id,ulid,service_invoice_id,amount_cents,method,reference,reversed_at,created_at',
         ]);
 
         $orderId = $serviceInvoice->getAttribute('work_order_id');
@@ -134,6 +137,7 @@ final class ServiceInvoiceController extends Controller
                 'void_reason' => $serviceInvoice->void_reason,
                 'issued_at' => $serviceInvoice->issued_at?->toDateString(),
                 'due_at' => $serviceInvoice->due_at?->toDateString(),
+                'overdue' => $this->isOverdue($serviceInvoice),
                 'items' => $serviceInvoice->items->map(fn (ServiceInvoiceItem $item): array => [
                     'description' => $item->description,
                     'quantity' => (string) $item->quantity,
@@ -141,9 +145,11 @@ final class ServiceInvoiceController extends Controller
                     'line_total_cents' => $item->line_total_cents,
                 ])->values(),
                 'payments' => $serviceInvoice->payments->map(fn (ServicePayment $payment): array => [
+                    'ulid' => $payment->ulid,
                     'amount_cents' => $payment->amount_cents,
                     'method' => $payment->method,
                     'reference' => $payment->reference,
+                    'reversed' => $payment->reversed_at !== null,
                 ])->values(),
             ],
         ]);
@@ -171,7 +177,21 @@ final class ServiceInvoiceController extends Controller
             throw ValidationException::withMessages(['invoice' => 'This customer has no billing email.']);
         }
 
-        $invoice = $this->documents->sendInvoice($serviceInvoice);
+        $uuid = $request->string('client_uuid')->toString();
+        $key = 'invoice:'.$serviceInvoice->id.':sent'.($uuid !== '' ? ':'.$uuid : '');
+
+        if ($serviceInvoice->status === ServiceInvoiceStatus::Draft) {
+            $invoice = $this->documents->sendInvoice($serviceInvoice);
+        } elseif (in_array($serviceInvoice->status, [ServiceInvoiceStatus::Sent, ServiceInvoiceStatus::PartiallyPaid, ServiceInvoiceStatus::Paid], true)) {
+            if (CompanyNotification::query()->where('event_key', $key)->exists()) {
+                return back()->with('success', 'Saved.');
+            }
+
+            $invoice = $this->documents->resendInvoice($serviceInvoice);
+        } else {
+            throw ValidationException::withMessages(['invoice' => 'This invoice cannot be sent. Nothing was saved.']);
+        }
+
         $path = $invoice->pdf_path;
 
         if (! is_string($path) || $path === '') {
@@ -187,7 +207,7 @@ final class ServiceInvoiceController extends Controller
 
         $this->notifier->send(
             $company,
-            'invoice:'.$invoice->id.':sent',
+            $key,
             'invoice_sent',
             $email,
             new ServiceInvoiceMail(
@@ -229,6 +249,39 @@ final class ServiceInvoiceController extends Controller
         return back()->with('success', 'Saved.');
     }
 
+    public function discard(Request $request, ServiceInvoice $serviceInvoice): RedirectResponse
+    {
+        $this->authorize('update', $serviceInvoice);
+        $this->documents->discardDraft($serviceInvoice);
+
+        return to_route('app.invoices.index')->with('success', 'Draft discarded.');
+    }
+
+    public function duplicate(Request $request, ServiceInvoice $serviceInvoice): RedirectResponse
+    {
+        $this->authorize('create', ServiceInvoice::class);
+        $copy = $this->documents->duplicateInvoice($serviceInvoice);
+
+        return to_route('app.invoices.show', $copy)->with('success', 'Draft created.');
+    }
+
+    public function reverse(ServiceInvoiceReversalRequest $request, ServiceInvoice $serviceInvoice, string $payment): RedirectResponse
+    {
+        $actor = $request->user();
+
+        if ($actor === null) {
+            abort(403);
+        }
+
+        $row = ServicePayment::query()
+            ->where('ulid', $payment)
+            ->where('service_invoice_id', $serviceInvoice->id)
+            ->firstOrFail();
+        $this->documents->reversePayment($serviceInvoice, $row, (string) $request->validated('reason'), $actor);
+
+        return back()->with('success', 'Saved.');
+    }
+
     public function download(Request $request, ServiceInvoice $serviceInvoice): StreamedResponse
     {
         $this->authorize('view', $serviceInvoice);
@@ -239,6 +292,15 @@ final class ServiceInvoiceController extends Controller
             'Content-Type' => 'application/pdf',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function isOverdue(ServiceInvoice $invoice): bool
+    {
+        if (! in_array($invoice->status, [ServiceInvoiceStatus::Sent, ServiceInvoiceStatus::PartiallyPaid], true)) {
+            return false;
+        }
+
+        return $invoice->due_at !== null && $invoice->due_at->toDateString() < now()->toDateString();
     }
 
     /**

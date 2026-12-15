@@ -118,8 +118,9 @@ it('sends a quote through a single-use public link and turns an acceptance into 
     $quote->setAttribute('status', 'sent');
     $quote->save();
     $expired = $this->get('/quote/'.$expiredToken);
+    $expired->assertOk()->assertInertia(fn (Assert $page) => $page->component('Public/Quote')->where('expired', true)->where('quote.number', $quote->number));
     $missing = $this->get('/quote/'.str_repeat('ab', 32));
-    foreach ([$tampered, $expired, $missing, $reused] as $response) {
+    foreach ([$tampered, $missing, $reused] as $response) {
         $response->assertNotFound();
         $response->assertSee('The link may be out of date, or the record is not in this company.', false);
         $response->assertDontSee($quote->number, false);

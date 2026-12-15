@@ -21,17 +21,44 @@ final class QuoteLinkController
 
     public function show(string $token): Response
     {
-        $quote = $this->open($token);
+        $quote = $this->documents->findByToken($token);
+        $this->tenant($quote);
+
+        if ($this->documents->quoteHasLapsed($quote)) {
+            return Inertia::render('Public/Quote', [
+                'token' => $token,
+                'expired' => true,
+                'quote' => $this->payload($quote),
+            ]);
+        }
+
+        if ($quote->status !== QuoteStatus::Sent) {
+            abort(404);
+        }
 
         return Inertia::render('Public/Quote', [
             'token' => $token,
+            'expired' => false,
             'quote' => $this->payload($quote),
         ]);
     }
 
     public function decide(QuoteDecisionRequest $request, string $token): Response
     {
-        $quote = $this->open($token);
+        $quote = $this->documents->findByToken($token);
+        $this->tenant($quote);
+
+        if ($this->documents->quoteHasLapsed($quote)) {
+            return Inertia::render('Public/Quote', [
+                'token' => $token,
+                'expired' => true,
+                'quote' => $this->payload($quote),
+            ]);
+        }
+
+        if ($quote->status !== QuoteStatus::Sent) {
+            abort(404);
+        }
 
         try {
             $this->documents->decideQuote(
@@ -53,21 +80,13 @@ final class QuoteLinkController
         ]);
     }
 
-    private function open(string $token): Quote
+    private function tenant(Quote $quote): void
     {
-        $quote = $this->documents->findByToken($token);
-
-        if ($quote->status !== QuoteStatus::Sent) {
-            abort(404);
-        }
-
         $companyId = $quote->getAttribute('company_id');
 
         if (is_numeric($companyId)) {
             app(TenantContext::class)->set((int) $companyId);
         }
-
-        return $quote;
     }
 
     /**

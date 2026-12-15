@@ -156,9 +156,15 @@ final class WorkOrderController extends Controller
         return Inertia::render('App/WorkOrders/Form', $this->formProps($request));
     }
 
-    public function edit(Request $request, WorkOrder $workOrder): Response
+    public function edit(Request $request, WorkOrder $workOrder): Response|RedirectResponse
     {
         $this->authorize('update', $workOrder);
+
+        if (in_array($workOrder->status, [WorkOrderStatus::Completed, WorkOrderStatus::Canceled], true)) {
+            return to_route('app.work-orders.show', $workOrder)->withErrors([
+                'title' => 'This job can no longer be edited. Nothing was saved.',
+            ]);
+        }
         $company = $this->currentCompany();
         $workOrder->load(['customer:id,ulid,company_id', 'location:id,ulid,company_id', 'equipment:id,ulid,company_id', 'type:id,ulid,company_id', 'priority:id,ulid,company_id']);
 
@@ -209,6 +215,12 @@ final class WorkOrderController extends Controller
 
     public function update(WorkOrderUpdateRequest $request, WorkOrder $workOrder, AuditLogger $audit): RedirectResponse
     {
+        if (in_array($workOrder->status, [WorkOrderStatus::Completed, WorkOrderStatus::Canceled], true)) {
+            throw ValidationException::withMessages([
+                'title' => 'This job can no longer be edited. Nothing was saved.',
+            ]);
+        }
+
         $company = $this->currentCompany();
         $customer = Customer::query()->where('ulid', $request->string('customer_ulid')->toString())->firstOrFail();
         $location = Location::query()->where('ulid', $request->string('location_ulid')->toString())->firstOrFail();

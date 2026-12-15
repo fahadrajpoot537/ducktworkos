@@ -329,13 +329,17 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->pre
     Route::get('/quotes/{quote}', [QuoteController::class, 'show'])->name('app.quotes.show');
     Route::put('/quotes/{quote}', [QuoteController::class, 'update'])->name('app.quotes.update');
     Route::post('/quotes/{quote}/send', [QuoteController::class, 'send'])->name('app.quotes.send');
+    Route::post('/quotes/{quote}/duplicate', [QuoteController::class, 'duplicate'])->name('app.quotes.duplicate');
     Route::post('/quotes/{quote}/work-order', [QuoteController::class, 'convert'])->name('app.quotes.convert');
     Route::get('/invoices', [ServiceInvoiceController::class, 'index'])->name('app.invoices.index');
     Route::post('/invoices', [ServiceInvoiceController::class, 'store'])->name('app.invoices.store');
     Route::get('/invoices/{serviceInvoice}', [ServiceInvoiceController::class, 'show'])->name('app.invoices.show');
     Route::put('/invoices/{serviceInvoice}', [ServiceInvoiceController::class, 'update'])->name('app.invoices.update');
     Route::post('/invoices/{serviceInvoice}/send', [ServiceInvoiceController::class, 'send'])->name('app.invoices.send');
+    Route::post('/invoices/{serviceInvoice}/discard', [ServiceInvoiceController::class, 'discard'])->name('app.invoices.discard');
+    Route::post('/invoices/{serviceInvoice}/duplicate', [ServiceInvoiceController::class, 'duplicate'])->name('app.invoices.duplicate');
     Route::post('/invoices/{serviceInvoice}/payments', [ServiceInvoiceController::class, 'pay'])->name('app.invoices.pay');
+    Route::post('/invoices/{serviceInvoice}/payments/{payment}/reverse', [ServiceInvoiceController::class, 'reverse'])->name('app.invoices.payments.reverse');
     Route::post('/invoices/{serviceInvoice}/void', [ServiceInvoiceController::class, 'void'])->name('app.invoices.void');
     Route::get('/invoices/{serviceInvoice}/pdf', [ServiceInvoiceController::class, 'download'])->name('app.invoices.pdf');
     Route::get('/settings/equipment-types', [CatalogController::class, 'equipmentTypes'])->name('app.equipment-types.index');

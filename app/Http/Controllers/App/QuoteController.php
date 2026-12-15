@@ -48,10 +48,27 @@ final class QuoteController extends Controller
         $status = $request->string('status')->toString();
         $customer = $request->string('customer')->toString();
 
+        $today = now()->toDateString();
         $quotes = Quote::query()
-            ->select(['id', 'ulid', 'number', 'status', 'customer_id', 'total_cents', 'valid_until'])
+            ->select(['id', 'ulid', 'number', 'status', 'customer_id', 'total_cents', 'valid_until', 'public_token_expires_at'])
             ->with(['customer:id,name'])
-            ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->when($status === 'expired', function ($query) use ($today): void {
+                $query->where(function ($query) use ($today): void {
+                    $query->where('status', QuoteStatus::Expired->value)
+                        ->orWhere(function ($query) use ($today): void {
+                            $query->where('status', QuoteStatus::Sent->value)
+                                ->whereNotNull('valid_until')
+                                ->whereDate('valid_until', '<', $today);
+                        });
+                });
+            })
+            ->when($status === 'sent', function ($query) use ($today): void {
+                $query->where('status', QuoteStatus::Sent->value)
+                    ->where(function ($query) use ($today): void {
+                        $query->whereNull('valid_until')->orWhereDate('valid_until', '>=', $today);
+                    });
+            })
+            ->when($status !== '' && ! in_array($status, ['expired', 'sent'], true), fn ($query) => $query->where('status', $status))
             ->when($customer !== '', function ($query) use ($customer): void {
                 $customerId = Customer::query()->where('ulid', $customer)->value('id');
                 $query->where('customer_id', is_numeric($customerId) ? (int) $customerId : 0);
@@ -64,14 +81,14 @@ final class QuoteController extends Controller
             'quotes' => $quotes->through(fn (Quote $quote): array => [
                 'ulid' => $quote->ulid,
                 'number' => $quote->number,
-                'status' => $quote->status->value,
+                'status' => $this->documents->displayedQuoteStatus($quote),
                 'customer' => $quote->customer?->name,
                 'total_cents' => $quote->total_cents,
                 'valid_until' => $quote->valid_until?->toDateString(),
             ]),
             'filters' => ['status' => $status, 'customer' => $customer],
             'customers' => Customer::query()->orderBy('name')->get(['ulid', 'name']),
-            'statuses' => ['draft', 'sent', 'accepted', 'declined'],
+            'statuses' => ['draft', 'sent', 'accepted', 'declined', 'expired'],
         ]);
     }
 
@@ -145,7 +162,7 @@ final class QuoteController extends Controller
             'quote' => [
                 'ulid' => $quote->ulid,
                 'number' => $quote->number,
-                'status' => $quote->status->value,
+                'status' => $this->documents->displayedQuoteStatus($quote),
                 'customer' => $quote->customer?->name,
                 'subtotal_cents' => $quote->subtotal_cents,
                 'tax_cents' => $quote->tax_cents,
@@ -224,6 +241,14 @@ final class QuoteController extends Controller
         });
 
         return back()->with('success', 'Saved.');
+    }
+
+    public function duplicate(Request $request, Quote $quote): RedirectResponse
+    {
+        $this->authorize('create', Quote::class);
+        $copy = $this->documents->duplicateQuote($quote);
+
+        return to_route('app.quotes.show', $copy)->with('success', 'Draft created.');
     }
 
     public function convert(QuoteConvertRequest $request, Quote $quote): RedirectResponse

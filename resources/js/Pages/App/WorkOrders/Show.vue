@@ -320,7 +320,7 @@ function confirmAction(): void {
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <span class="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white">{{ label(order.status) }}</span>
-            <Link v-if="abilities.update" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>
+            <Link v-if="abilities.update && order.status !== 'completed' && order.status !== 'canceled'" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>
         </div>
     </div>
     <p v-if="pendingHere > 0" class="mt-4 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-brand">{{ pendingHere }} change{{ pendingHere === 1 ? '' : 's' }} saved on this phone.</p>
@@ -352,7 +352,7 @@ function confirmAction(): void {
                 <Button type="submit" :disabled="assign.processing">Assign</Button>
             </form>
             <div class="flex flex-wrap gap-2">
-                <form v-if="abilities.start" @submit.prevent="router.post(`/app/work-orders/${order.ulid}/start`)"><Button type="submit">Start</Button></form>
+                <form v-if="abilities.start" @submit.prevent="router.post(`/app/work-orders/${order.ulid}/start`)"><Button type="submit">{{ order.status === 'on_hold' ? 'Resume' : 'Start' }}</Button></form>
                 <Button v-if="abilities.hold" variant="ghost" type="button" @click="confirm = 'hold'">Hold</Button>
                 <Button v-if="abilities.cancel" variant="danger" type="button" @click="confirm = 'cancel'">Cancel</Button>
                 <Button v-if="abilities.reopen" variant="ghost" type="button" @click="confirm = 'reopen'">Reopen</Button>
