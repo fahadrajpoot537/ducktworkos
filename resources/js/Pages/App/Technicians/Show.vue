@@ -45,7 +45,20 @@ const profile = useForm({
         proficiency: skill.proficiency,
         certification_number: skill.certification_number ?? '',
     })),
+    status: '',
 });
+profile.transform((data) => ({
+    first_name: data.first_name,
+    last_name: data.last_name,
+    email: data.email,
+    phone: data.phone,
+    employee_code: data.employee_code,
+    hired_at: data.hired_at,
+    notes: data.notes,
+    active: data.active,
+    user_ulid: data.user_ulid,
+    skills: data.skills,
+}));
 const grid = useForm({
     rules: days.map((_, index) => ({
         weekday: index + 1,
@@ -70,7 +83,8 @@ watch(() => props.availability, (rules) => {
 }, { immediate: true });
 const off = useForm({ starts_at: '', ends_at: '', type: 'vacation', note: '' });
 const reason = useForm({ reason: '' });
-const activate = useForm({});
+const activate = useForm({ status: '' });
+activate.transform(() => ({}));
 
 function toggleSkill(ulid: string): void {
     const existing = profile.skills.findIndex((skill) => skill.skill === ulid);

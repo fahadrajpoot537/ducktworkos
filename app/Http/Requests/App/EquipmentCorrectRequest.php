@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Requests\App;
 
 use App\Models\Equipment;
+use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class EquipmentCorrectRequest extends FormRequest
 {
@@ -25,7 +27,16 @@ final class EquipmentCorrectRequest extends FormRequest
         return [
             'manufacturer' => ['required', 'string', 'max:120'],
             'model' => ['nullable', 'string', 'max:120'],
-            'serial_number' => ['nullable', 'string', 'max:120'],
+            'serial_number' => [
+                'nullable',
+                'string',
+                'max:120',
+                Rule::unique('equipment', 'serial_number')
+                    ->where(fn ($query) => $query
+                        ->where('company_id', app(TenantContext::class)->id())
+                        ->where('manufacturer', trim((string) $this->input('manufacturer'))))
+                    ->ignore($this->route('equipment') instanceof Equipment ? $this->route('equipment') : null),
+            ],
             'tonnage' => ['nullable', 'numeric', 'min:0.5', 'max:1000', $this->halfTon()],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];

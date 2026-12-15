@@ -61,6 +61,36 @@ final class WorkOrderPolicy
         return $this->allows($user, 'work-orders.cancel', $order);
     }
 
+    public function hold(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.update', $order);
+    }
+
+    public function fillChecklist(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'checklists.fill', $order) && $this->view($user, $order);
+    }
+
+    public function uploadFile(User $user, WorkOrder $order): bool
+    {
+        if (! $this->view($user, $order)) {
+            return false;
+        }
+
+        return $this->allows($user, 'checklists.fill', $order)
+            || $this->allows($user, 'work-orders.update', $order);
+    }
+
+    public function scheduleReturn(User $user, WorkOrder $order): bool
+    {
+        return $this->allows($user, 'work-orders.create', $order);
+    }
+
+    public function close(User $user, WorkOrder $order): bool
+    {
+        return $this->view($user, $order);
+    }
+
     public function addNote(User $user, WorkOrder $order): bool
     {
         return $this->allows($user, 'work-order-notes.add', $order) && $this->view($user, $order);

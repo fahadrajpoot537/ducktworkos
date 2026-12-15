@@ -6,6 +6,7 @@ use App\Actions\Companies\ProvisionCompany;
 use App\Enums\EquipmentStatus;
 use App\Enums\RoleName;
 use App\Models\Equipment;
+use App\Models\EquipmentServiceEvent;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,7 +69,7 @@ it('puts today\'s service visit on the company dashboard schedule', function () 
     app(TenantContext::class)->set($company->id);
     $unit = Equipment::factory()->create();
 
-    \App\Models\EquipmentServiceEvent::query()->create([
+    EquipmentServiceEvent::query()->create([
         'equipment_id' => $unit->id,
         'event_type' => 'visit',
         'occurred_at' => now(),

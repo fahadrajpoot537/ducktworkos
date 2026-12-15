@@ -174,4 +174,20 @@ class WorkOrder extends Model
     {
         return $this->hasMany(ServiceInvoice::class);
     }
+
+    /**
+     * @return HasMany<Quote, $this>
+     */
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(Quote::class);
+    }
+
+    /**
+     * @return HasMany<WorkOrderStatusEvent, $this>
+     */
+    public function statusEvents(): HasMany
+    {
+        return $this->hasMany(WorkOrderStatusEvent::class);
+    }
 }

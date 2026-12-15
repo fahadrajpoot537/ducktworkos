@@ -6,11 +6,27 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Button from '@/Components/ui/Button.vue';
+import ConfirmDialog from '@/Components/ui/ConfirmDialog.vue';
+import FormErrors from '@/Components/ui/FormErrors.vue';
 import Input from '@/Components/ui/Input.vue';
+import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
+import SignaturePad from '@/Components/SignaturePad.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
-import { router, useForm, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+
+type Item = {
+    ulid: string;
+    label: string;
+    type: string;
+    required: boolean;
+    done: boolean;
+    value_check: boolean;
+    value_number: string | null;
+    value_text: string | null;
+    signer_name: string | null;
+};
 
 const props = defineProps<{
     order: {
@@ -22,89 +38,341 @@ const props = defineProps<{
         summary: string | null;
         failure_found: boolean;
         next_action: string | null;
+        cancel_reason: string | null;
+        scheduled_start_at: string;
+        scheduled_end_at: string;
         customer: string | null;
+        customer_ulid: string | null;
         location: string | null;
+        location_ulid: string | null;
         type: string | null;
         priority: string | null;
         technicians: { ulid: string; name: string; primary: boolean }[];
         units: { ulid: string; label: string }[];
-        checklists: { name: string; items: { ulid: string; label: string; type: string; required: boolean; done: boolean }[] }[];
-        notes: { body: string; visibility: string; at: string | null }[];
+        checklists: { name: string; items: Item[] }[];
+        labor: { ulid: string; minutes: number; hourly_rate_cents: number; billable: boolean; description: string | null; technician: string | null }[];
+        materials: { ulid: string; description: string; quantity: string; unit_cost_cents: number; unit_price_cents: number; billable: boolean }[];
+        notes: { body: string; visibility: string; at: string }[];
+        files: { ulid: string; kind: string; name: string; signer_name: string | null; signed_at: string | null }[];
+        quotes: { number: string; status: string; total_cents: number }[];
+        invoices: { number: string; status: string; total_cents: number }[];
+        history: { from: string | null; to: string; reason: string | null; at: string | null }[];
     };
-    technicians: { ulid: string; name: string }[];
+    entries_locked: boolean;
+    technicians: { ulid: string; name: string; mine: boolean }[];
     actions: { slug: string; name: string }[];
+    abilities: Record<string, boolean>;
 }>();
 
-const can = computed(() => usePage().props.auth.can);
-const assign = useForm({ technician_ulid: '', scheduled_start_at: '', scheduled_end_at: '' });
-const complete = useForm({
-    completion_summary: '',
-    failure_found: false,
-    recommended_next_action: props.actions[0]?.slug ?? 'close',
-});
-const note = useForm({ body: '', visibility: 'internal', client_uuid: '' });
+const tab = ref<'overview' | 'checklist' | 'time' | 'notes' | 'files' | 'commercial' | 'history'>('overview');
+const tabs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'checklist', label: 'Checklist' },
+    { id: 'time', label: 'Time & Materials' },
+    { id: 'notes', label: 'Notes' },
+    { id: 'files', label: 'Files' },
+    { id: 'commercial', label: 'Invoice/Quote' },
+    { id: 'history', label: 'History' },
+] as const;
+const confirm = ref<'hold' | 'cancel' | 'reopen' | 'return' | 'close' | null>(null);
+const timerOn = ref(false);
+const timerStart = ref(0);
+const pad = ref<{ toPng: () => Promise<Blob | null> } | null>(null);
+const mine = computed(() => props.technicians.find((row) => row.mine)?.ulid ?? props.technicians[0]?.ulid ?? '');
 
-function start(): void {
-    router.post(`/app/work-orders/${props.order.ulid}/start`);
+const assign = useForm({ technician_ulid: '', scheduled_start_at: props.order.scheduled_start_at, scheduled_end_at: props.order.scheduled_end_at });
+const reason = useForm({ reason: '' });
+const complete = useForm({
+    completion_summary: props.order.summary ?? '',
+    failure_found: props.order.failure_found,
+    recommended_next_action: props.order.next_action || props.actions[0]?.slug || 'close',
+    checklist: '',
+});
+complete.transform((data) => ({
+    completion_summary: data.completion_summary,
+    failure_found: data.failure_found,
+    recommended_next_action: data.recommended_next_action,
+}));
+const note = useForm({ body: '', visibility: 'internal', client_uuid: '' });
+const checklist = useForm({ value_check: false, value_number: '', value_text: '', client_uuid: '' });
+const labor = useForm({ technician_ulid: mine.value, minutes: '', description: '', billable: true, client_uuid: '', adjustment_ulid: '' });
+const material = useForm({ description: '', sku: '', quantity: '1', unit_cost_cents: '', unit_price_cents: '', billable: true, taxable: false, client_uuid: '', adjustment_ulid: '' });
+const upload = useForm<{ file: File | null; kind: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, kind: 'photo', checklist_item_ulid: '', client_uuid: '' });
+const signature = useForm<{ file: File | null; signer_name: string; checklist_item_ulid: string; client_uuid: string }>({ file: null, signer_name: '', checklist_item_ulid: '', client_uuid: '' });
+
+function uuid(): string {
+    return crypto.randomUUID();
 }
 
 function saveNote(): void {
-    if (note.client_uuid === '') {
-        note.client_uuid = crypto.randomUUID();
-    }
+    note.client_uuid = uuid();
     note.post(`/app/work-orders/${props.order.ulid}/notes`, { onSuccess: () => note.reset('body', 'client_uuid') });
+}
+
+function saveChecklist(item: Item, field: 'check' | 'number' | 'text'): void {
+    checklist.client_uuid = uuid();
+    checklist.value_check = field === 'check';
+    checklist.post(`/app/work-orders/${props.order.ulid}/checklist/${item.ulid}`, { onSuccess: () => checklist.reset() });
+}
+
+function toggleTimer(): void {
+    if (!timerOn.value) {
+        timerStart.value = Date.now();
+        timerOn.value = true;
+
+        return;
+    }
+
+    labor.minutes = String(Math.max(1, Math.round((Date.now() - timerStart.value) / 60000)));
+    timerOn.value = false;
+}
+
+function saveLabor(): void {
+    labor.client_uuid = uuid();
+    labor.post(`/app/work-orders/${props.order.ulid}/labor`, { onSuccess: () => labor.reset('minutes', 'description', 'client_uuid', 'adjustment_ulid') });
+}
+
+function saveMaterial(): void {
+    material.client_uuid = uuid();
+    material.post(`/app/work-orders/${props.order.ulid}/materials`, { onSuccess: () => material.reset('description', 'sku', 'client_uuid', 'adjustment_ulid') });
+}
+
+function chooseFile(event: Event, itemUlid = ''): void {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    upload.file = file;
+    upload.kind = 'photo';
+    upload.checklist_item_ulid = itemUlid;
+    upload.client_uuid = uuid();
+}
+
+function saveFile(): void {
+    upload.post(`/app/work-orders/${props.order.ulid}/files`, { forceFormData: true, onSuccess: () => upload.reset() });
+}
+
+async function saveSignature(itemUlid = ''): Promise<void> {
+    const blob = await pad.value?.toPng();
+
+    if (!blob) {
+        return;
+    }
+
+    signature.file = new File([blob], 'signature.png', { type: 'image/png' });
+    signature.checklist_item_ulid = itemUlid;
+    signature.client_uuid = uuid();
+    signature.post(`/app/work-orders/${props.order.ulid}/signature`, { forceFormData: true, onSuccess: () => signature.reset('signer_name', 'file', 'client_uuid') });
+}
+
+function confirmAction(): void {
+    const action = confirm.value;
+
+    if (action === 'hold' || action === 'cancel' || action === 'reopen') {
+        reason.post(`/app/work-orders/${props.order.ulid}/${action}`, { onSuccess: () => { reason.reset(); confirm.value = null; } });
+
+        return;
+    }
+
+    if (action === 'return' || action === 'close') {
+        reason.post(`/app/work-orders/${props.order.ulid}/${action === 'return' ? 'return' : 'close'}`, { onSuccess: () => { confirm.value = null; } });
+    }
 }
 </script>
 
 <template>
-    <p class="text-sm text-slate">{{ order.number }} · {{ order.status }}</p>
-    <h1 class="text-2xl font-semibold text-ink">{{ order.title }}</h1>
-    <p class="mt-2 text-sm text-slate">{{ order.customer }} · {{ order.location }} · {{ order.type }} · {{ order.priority }}</p>
-    <p v-if="order.description" class="mt-4 max-w-2xl text-ink">{{ order.description }}</p>
+    <Head :title="order.number" />
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <p class="text-sm text-slate">{{ order.number }} · {{ order.status.replaceAll('_', ' ') }}</p>
+            <h1 class="text-2xl font-semibold text-ink">{{ order.title }}</h1>
+            <p class="mt-1 text-sm text-slate">{{ order.customer }} · {{ order.location }} · {{ order.type }} · {{ order.priority }}</p>
+        </div>
+        <Link v-if="abilities.update" :href="`/app/work-orders/${order.ulid}/edit`"><Button variant="ghost">Edit</Button></Link>
+    </div>
 
-    <section v-if="can.includes('work-orders.assign')" class="mt-8 max-w-xl space-y-3">
-        <h2 class="font-semibold text-ink">Assign</h2>
-        <form class="space-y-3" @submit.prevent="assign.post(`/app/work-orders/${order.ulid}/assign`)">
-            <Select id="technician_ulid" v-model="assign.technician_ulid" label="Technician" :error="assign.errors.technician_ulid" :options="[{ value: '', label: 'Choose' }, ...technicians.map((row) => ({ value: row.ulid, label: row.name }))]" />
-            <Input id="assign_start" v-model="assign.scheduled_start_at" type="datetime-local" label="Starts" />
-            <Input id="assign_end" v-model="assign.scheduled_end_at" type="datetime-local" label="Ends" />
-            <Button type="submit" :disabled="assign.processing">Assign</Button>
-        </form>
-    </section>
+    <div class="mt-4 flex gap-2 overflow-x-auto">
+        <button v-for="item in tabs" :key="item.id" type="button" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="tab === item.id ? 'bg-brand text-white' : 'bg-surface text-ink ring-1 ring-line'" @click="tab = item.id">{{ item.label }}</button>
+    </div>
 
-    <form v-if="can.includes('work-orders.start')" class="mt-6" @submit.prevent="start">
-        <Button type="submit">Start job</Button>
+    <SectionError class="mt-6">
+        <div v-if="tab === 'overview'" class="space-y-6">
+            <p v-if="order.description" class="max-w-2xl text-ink">{{ order.description }}</p>
+            <p v-else class="text-sm text-slate">No description yet.</p>
+            <ul class="text-sm text-slate">
+                <li v-for="unit in order.units" :key="unit.ulid">{{ unit.label }}</li>
+                <li v-if="order.units.length === 0">No equipment on this job.</li>
+            </ul>
+            <p v-if="order.summary" class="text-sm">Summary: {{ order.summary }}</p>
+            <p v-if="order.cancel_reason" class="text-sm">Canceled: {{ order.cancel_reason }}</p>
+            <form v-if="abilities.assign" class="max-w-xl space-y-3" @submit.prevent="assign.post(`/app/work-orders/${order.ulid}/assign`)">
+                <h2 class="font-semibold">Assign</h2>
+                <FormErrors :errors="assign.errors" />
+                <Select id="technician_ulid" v-model="assign.technician_ulid" label="Technician" :error="assign.errors.technician_ulid" :options="[{ value: '', label: 'Choose' }, ...technicians.map((row) => ({ value: row.ulid, label: row.name }))]" />
+                <Input id="assign_start" v-model="assign.scheduled_start_at" type="datetime-local" label="Starts" :error="assign.errors.scheduled_start_at" />
+                <Input id="assign_end" v-model="assign.scheduled_end_at" type="datetime-local" label="Ends" :error="assign.errors.scheduled_end_at" />
+                <Button type="submit" :disabled="assign.processing">Assign</Button>
+            </form>
+            <div class="flex flex-wrap gap-2">
+                <form v-if="abilities.start" @submit.prevent="router.post(`/app/work-orders/${order.ulid}/start`)"><Button type="submit">Start</Button></form>
+                <Button v-if="abilities.hold" variant="ghost" type="button" @click="confirm = 'hold'">Hold</Button>
+                <Button v-if="abilities.cancel" variant="danger" type="button" @click="confirm = 'cancel'">Cancel</Button>
+                <Button v-if="abilities.reopen" variant="ghost" type="button" @click="confirm = 'reopen'">Reopen</Button>
+            </div>
+            <form v-if="abilities.complete" class="max-w-xl space-y-3" @submit.prevent="complete.post(`/app/work-orders/${order.ulid}/complete`)">
+                <h2 class="font-semibold">Complete</h2>
+                <FormErrors :errors="complete.errors" />
+                <Textarea id="completion_summary" v-model="complete.completion_summary" label="Summary" :error="complete.errors.completion_summary" />
+                <label class="flex items-center gap-2 text-sm"><input v-model="complete.failure_found" type="checkbox"> A failure was found</label>
+                <Select id="recommended_next_action" v-model="complete.recommended_next_action" label="Next action" :options="actions.map((row) => ({ value: row.slug, label: row.name }))" :error="complete.errors.recommended_next_action" />
+                <p v-if="complete.errors.checklist" class="text-sm text-red-700">{{ complete.errors.checklist }}</p>
+                <Button type="submit" :disabled="complete.processing">Complete</Button>
+            </form>
+            <div v-if="order.status === 'completed'" class="space-y-3">
+                <h2 class="font-semibold">Next step</h2>
+                <p v-if="order.next_action" class="text-sm text-slate">Suggested: {{ order.next_action.replaceAll('_', ' ') }}</p>
+                <div class="flex flex-wrap gap-2">
+                    <Button type="button" disabled title="Coming in the next step.">Create quote</Button>
+                    <Button v-if="abilities.return" type="button" @click="confirm = 'return'">Schedule return visit</Button>
+                    <Button v-if="abilities.close" variant="ghost" type="button" @click="confirm = 'close'">Close</Button>
+                    <Button type="button" disabled title="Coming in the next step.">Convert to project</Button>
+                    <Button type="button" disabled title="Coming in the next step.">Quote replacement</Button>
+                </div>
+                <p class="text-sm text-slate">Create quote, convert to project, and quote replacement are coming in the next step.</p>
+            </div>
+        </div>
+
+        <div v-else-if="tab === 'checklist'" class="space-y-6">
+            <p v-if="order.checklists.length === 0" class="text-sm text-slate">This job has no checklist.</p>
+            <section v-for="list in order.checklists" :key="list.name" class="space-y-4">
+                <h2 class="font-semibold">{{ list.name }}</h2>
+                <article v-for="item in list.items" :key="item.ulid" class="rounded-xl bg-white p-4 ring-1 ring-line">
+                    <p class="font-medium">{{ item.label }} <span class="text-sm text-slate">{{ item.required ? 'Required' : 'Optional' }} · {{ item.done ? 'Done' : 'Open' }}</span></p>
+                    <form v-if="abilities.checklist && item.type === 'check'" class="mt-3" @submit.prevent="saveChecklist(item, 'check')">
+                        <FormErrors :errors="checklist.errors" />
+                        <Button type="submit" :disabled="checklist.processing || item.done">{{ item.done ? 'Checked' : 'Mark done' }}</Button>
+                    </form>
+                    <form v-else-if="abilities.checklist && item.type === 'number'" class="mt-3 space-y-3" @submit.prevent="saveChecklist(item, 'number')">
+                        <Input :id="`number-${item.ulid}`" v-model="checklist.value_number" label="Reading" :error="checklist.errors.value_number" />
+                        <Button type="submit" :disabled="checklist.processing">Save reading</Button>
+                    </form>
+                    <form v-else-if="abilities.checklist && item.type === 'text'" class="mt-3 space-y-3" @submit.prevent="saveChecklist(item, 'text')">
+                        <Textarea :id="`text-${item.ulid}`" v-model="checklist.value_text" label="Answer" :error="checklist.errors.value_text" />
+                        <Button type="submit" :disabled="checklist.processing">Save answer</Button>
+                    </form>
+                    <form v-else-if="abilities.file && item.type === 'photo_required'" class="mt-3 space-y-3" @submit.prevent="saveFile">
+                        <FormErrors :errors="upload.errors" />
+                        <input :id="`photo-${item.ulid}`" class="block text-sm" type="file" accept="image/*" capture="environment" @change="chooseFile($event, item.ulid)">
+                        <Button type="submit" :disabled="upload.processing || !upload.file">Upload photo</Button>
+                    </form>
+                    <div v-else-if="item.type === 'signature_required'" class="mt-3 space-y-2">
+                        <p v-if="item.signer_name" class="text-sm text-slate">Signed by {{ item.signer_name }}</p>
+                        <Button v-if="abilities.file" type="button" variant="ghost" @click="signature.checklist_item_ulid = item.ulid; tab = 'files'">Sign on the Files tab</Button>
+                    </div>
+                    <p v-else class="mt-2 text-sm text-slate">{{ item.value_text || item.value_number || (item.value_check ? 'Checked' : 'Waiting') }}</p>
+                </article>
+            </section>
+        </div>
+
+        <div v-else-if="tab === 'time'" class="space-y-8">
+            <p v-if="entries_locked" class="text-sm text-slate">This job is on an issued invoice. New rows must be adjustments.</p>
+            <section>
+                <h2 class="font-semibold">Labor</h2>
+                <ul class="mt-2 space-y-1 text-sm">
+                    <li v-for="row in order.labor" :key="row.ulid">{{ row.minutes }} min · {{ row.technician }} · {{ row.billable ? 'Billable' : 'Not billable' }} · {{ row.hourly_rate_cents }} cents/hour</li>
+                    <li v-if="order.labor.length === 0" class="text-slate">No time recorded.</li>
+                </ul>
+                <form v-if="abilities.entry" class="mt-3 max-w-xl space-y-3" @submit.prevent="saveLabor">
+                    <FormErrors :errors="labor.errors" />
+                    <Select id="labor_technician" v-model="labor.technician_ulid" label="Technician" :options="technicians.map((row) => ({ value: row.ulid, label: row.name }))" :error="labor.errors.technician_ulid" />
+                    <Input id="labor_minutes" v-model="labor.minutes" label="Minutes" :error="labor.errors.minutes" />
+                    <Button type="button" variant="ghost" @click="toggleTimer">{{ timerOn ? 'Stop timer' : 'Start timer' }}</Button>
+                    <Input id="labor_description" v-model="labor.description" label="Description" :error="labor.errors.description" />
+                    <label class="flex items-center gap-2 text-sm"><input v-model="labor.billable" type="checkbox"> Billable</label>
+                    <Select v-if="entries_locked" id="labor_adjustment" v-model="labor.adjustment_ulid" label="Adjustment of" :options="[{ value: '', label: 'Choose the row to adjust' }, ...order.labor.map((row) => ({ value: row.ulid, label: `${row.minutes} min` }))]" :error="labor.errors.adjustment_ulid" />
+                    <Button type="submit" :disabled="labor.processing">Save time</Button>
+                </form>
+            </section>
+            <section>
+                <h2 class="font-semibold">Materials</h2>
+                <ul class="mt-2 space-y-1 text-sm">
+                    <li v-for="row in order.materials" :key="row.ulid">{{ row.description }} · {{ row.quantity }} · {{ row.unit_price_cents }} cents · {{ row.billable ? 'Billable' : 'Not billable' }}</li>
+                    <li v-if="order.materials.length === 0" class="text-slate">No materials recorded.</li>
+                </ul>
+                <form v-if="abilities.entry" class="mt-3 max-w-xl space-y-3" @submit.prevent="saveMaterial">
+                    <FormErrors :errors="material.errors" />
+                    <Input id="material_description" v-model="material.description" label="Description" :error="material.errors.description" />
+                    <Input id="material_quantity" v-model="material.quantity" label="Quantity" :error="material.errors.quantity" />
+                    <Input id="material_cost" v-model="material.unit_cost_cents" label="Unit cost (cents)" :error="material.errors.unit_cost_cents" />
+                    <Input id="material_price" v-model="material.unit_price_cents" label="Unit price (cents, optional)" :error="material.errors.unit_price_cents" />
+                    <label class="flex items-center gap-2 text-sm"><input v-model="material.billable" type="checkbox"> Billable</label>
+                    <Select v-if="entries_locked" id="material_adjustment" v-model="material.adjustment_ulid" label="Adjustment of" :options="[{ value: '', label: 'Choose the row to adjust' }, ...order.materials.map((row) => ({ value: row.ulid, label: row.description }))]" :error="material.errors.adjustment_ulid" />
+                    <Button type="submit" :disabled="material.processing">Save material</Button>
+                </form>
+            </section>
+        </div>
+
+        <div v-else-if="tab === 'notes'" class="max-w-xl space-y-3">
+            <ul class="space-y-2 text-sm">
+                <li v-for="(row, index) in order.notes" :key="index">{{ row.visibility }} · {{ row.body }} <span class="text-slate">{{ row.at }}</span></li>
+                <li v-if="order.notes.length === 0" class="text-slate">No notes yet.</li>
+            </ul>
+            <form v-if="abilities.note" class="space-y-3" @submit.prevent="saveNote">
+                <FormErrors :errors="note.errors" />
+                <Textarea id="note_body" v-model="note.body" label="Note" :error="note.errors.body" />
+                <Select id="note_visibility" v-model="note.visibility" label="Who can see it" :options="[{ value: 'internal', label: 'Internal' }, { value: 'customer', label: 'Customer' }]" :error="note.errors.visibility" />
+                <Button type="submit" :disabled="note.processing">Save note</Button>
+            </form>
+        </div>
+
+        <div v-else-if="tab === 'files'" class="space-y-4">
+            <ul class="space-y-2 text-sm">
+                <li v-for="file in order.files" :key="file.ulid">
+                    <a class="font-semibold text-brand" :href="`/app/work-orders/${order.ulid}/files/${file.ulid}`">{{ file.name }}</a>
+                    <span class="text-slate"> · {{ file.kind }}<template v-if="file.signer_name"> · {{ file.signer_name }} · {{ file.signed_at }}</template></span>
+                </li>
+                <li v-if="order.files.length === 0" class="text-slate">No files yet.</li>
+            </ul>
+            <form v-if="abilities.file" class="max-w-xl space-y-3" @submit.prevent="saveFile">
+                <FormErrors :errors="upload.errors" />
+                <input id="job_file" class="block text-sm" type="file" accept="image/*,.pdf" capture="environment" @change="chooseFile">
+                <Button type="submit" :disabled="upload.processing || !upload.file">Upload file</Button>
+            </form>
+            <form v-if="abilities.file" class="max-w-xl space-y-3" @submit.prevent="saveSignature(signature.checklist_item_ulid)">
+                <h2 class="font-semibold">Signature</h2>
+                <FormErrors :errors="signature.errors" />
+                <Input id="signer_name" v-model="signature.signer_name" label="Signer name" :error="signature.errors.signer_name" />
+                <Select id="signature_item" v-model="signature.checklist_item_ulid" label="Checklist item" :options="[{ value: '', label: 'Job signature' }, ...order.checklists.flatMap((list) => list.items.filter((item) => item.type === 'signature_required').map((item) => ({ value: item.ulid, label: item.label })))]" />
+                <SignaturePad ref="pad" />
+                <Button type="submit" :disabled="signature.processing">Save signature</Button>
+            </form>
+        </div>
+
+        <div v-else-if="tab === 'commercial'" class="space-y-4 text-sm">
+            <h2 class="font-semibold">Quotes</h2>
+            <ul>
+                <li v-for="quote in order.quotes" :key="quote.number">{{ quote.number }} · {{ quote.status }} · {{ quote.total_cents }} cents</li>
+                <li v-if="order.quotes.length === 0" class="text-slate">No quotes yet. Quote pages are coming in the next step.</li>
+            </ul>
+            <h2 class="font-semibold">Invoices</h2>
+            <ul>
+                <li v-for="invoice in order.invoices" :key="invoice.number">{{ invoice.number }} · {{ invoice.status }} · {{ invoice.total_cents }} cents</li>
+                <li v-if="order.invoices.length === 0" class="text-slate">No invoices yet. Invoice pages are coming in the next step.</li>
+            </ul>
+        </div>
+
+        <div v-else class="space-y-2 text-sm">
+            <p v-for="(event, index) in order.history" :key="index">{{ event.from ?? 'new' }} → {{ event.to }} <span v-if="event.reason">· {{ event.reason }}</span> <span class="text-slate">{{ event.at }}</span></p>
+            <p v-if="order.history.length === 0" class="text-slate">No status changes yet.</p>
+        </div>
+    </SectionError>
+
+    <ConfirmDialog
+        :open="confirm !== null"
+        :title="confirm === 'cancel' ? 'Cancel this job?' : 'Confirm'"
+        :body="confirm === 'cancel' ? 'The job will be canceled. Nothing already recorded is deleted.' : 'Save this change?'"
+        @close="confirm = null"
+        @confirm="confirmAction"
+    />
+    <form v-if="confirm === 'hold' || confirm === 'cancel' || confirm === 'reopen'" class="mt-4 max-w-xl space-y-3">
+        <Input id="reason" v-model="reason.reason" label="Reason" :error="reason.errors.reason" />
+        <FormErrors :errors="reason.errors" />
     </form>
-
-    <section v-if="can.includes('work-orders.complete')" class="mt-8 max-w-xl space-y-3">
-        <h2 class="font-semibold text-ink">Complete</h2>
-        <form class="space-y-3" @submit.prevent="complete.post(`/app/work-orders/${order.ulid}/complete`)">
-            <Textarea id="completion_summary" v-model="complete.completion_summary" label="Summary" :error="complete.errors.completion_summary" />
-            <label class="flex items-center gap-2 text-sm text-ink"><input v-model="complete.failure_found" type="checkbox"> A failure was found</label>
-            <Select id="recommended_next_action" v-model="complete.recommended_next_action" label="Next action" :options="actions.map((row) => ({ value: row.slug, label: row.name }))" />
-            <Button type="submit" :disabled="complete.processing">Complete</Button>
-        </form>
-    </section>
-
-    <section class="mt-8">
-        <h2 class="font-semibold text-ink">Checklist</h2>
-        <ul class="mt-2 space-y-1 text-sm">
-            <li v-for="list in order.checklists" :key="list.name">
-                <p class="font-medium">{{ list.name }}</p>
-                <p v-for="item in list.items" :key="item.ulid">{{ item.done ? 'Done' : 'Open' }} · {{ item.label }}</p>
-            </li>
-        </ul>
-    </section>
-
-    <section v-if="can.includes('work-order-notes.add')" class="mt-8 max-w-xl">
-        <h2 class="font-semibold text-ink">Notes</h2>
-        <ul class="mt-2 space-y-2 text-sm">
-            <li v-for="(row, index) in order.notes" :key="index">{{ row.visibility }} · {{ row.body }}</li>
-        </ul>
-        <form class="mt-3 space-y-3" @submit.prevent="saveNote">
-            <Textarea id="note_body" v-model="note.body" label="Note" :error="note.errors.body" />
-            <Select id="note_visibility" v-model="note.visibility" label="Who can see it" :options="[{ value: 'internal', label: 'Internal' }, { value: 'customer', label: 'Customer' }]" />
-            <Button type="submit" :disabled="note.processing">Save note</Button>
-        </form>
-    </section>
 </template>

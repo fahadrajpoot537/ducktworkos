@@ -7,8 +7,8 @@ namespace App\Policies;
 use App\Models\Company;
 use App\Models\Equipment;
 use App\Models\User;
-use App\Services\SettingsResolver;
 use App\Policies\Concerns\ChecksCompanyPermission;
+use App\Services\SettingsResolver;
 
 final class EquipmentPolicy
 {

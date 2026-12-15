@@ -14,7 +14,7 @@ import Input from '@/Components/ui/Input.vue';
 import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
-import { Deferred, Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Deferred, Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps<{
@@ -121,6 +121,7 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold text-ink">{{ equipment.unit_tag || equipment.manufacturer }} {{ equipment.model }}</h1>
         <div class="flex flex-wrap gap-2">
+            <Link v-if="can.includes('work-orders.create') && equipment.location.ulid" :href="`/app/work-orders/create?equipment=${equipment.ulid}`"><Button variant="ghost">New job</Button></Link>
             <Badge>{{ equipment.warranty.replaceAll('_', ' ') }}</Badge>
             <Badge tone="accent">{{ equipment.replacement_flag }}</Badge>
         </div>

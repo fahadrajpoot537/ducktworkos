@@ -8,12 +8,14 @@ use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RejectsMutation;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * @property string $ulid
  * @property string|null $from_status
  * @property string $to_status
  * @property string|null $reason
+ * @property Carbon|null $created_at
  */
 class WorkOrderStatusEvent extends Model
 {

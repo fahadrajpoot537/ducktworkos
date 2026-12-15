@@ -352,5 +352,4 @@ final class AgreementWorkflow
         $agreement->setAttribute('status', $to);
         $agreement->save();
     }
-
 }
