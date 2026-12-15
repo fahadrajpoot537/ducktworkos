@@ -7,13 +7,17 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * @property string $ulid
  * @property string $name
+ * @property int $sequence
  * @property int $planned_amount_cents
  * @property bool $billing_milestone
  * @property string $status
+ * @property int $completion_percent
+ * @property Carbon|null $planned_on
  */
 class ProjectMilestone extends Model
 {
@@ -29,6 +33,9 @@ class ProjectMilestone extends Model
      */
     protected function casts(): array
     {
-        return ['billing_milestone' => 'boolean'];
+        return [
+            'billing_milestone' => 'boolean',
+            'planned_on' => 'date',
+        ];
     }
 }

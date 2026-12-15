@@ -60,6 +60,8 @@ const items = computed(() => [
     { label: 'Dispatch', href: '/app/dispatch', route: 'app.dispatch.index', permission: 'dispatch.view', icon: 'technicians' },
     { label: 'My day', href: '/app/my-day', route: 'app.my-day', permission: 'work-orders.view', icon: 'equipment' },
     { label: 'Agreements', href: '/app/agreements', route: 'app.agreements.index', permission: 'agreements.view', icon: 'billing' },
+    { label: 'Projects', href: '/app/projects', route: 'app.projects.index', permission: 'projects.view', icon: 'billing' },
+    { label: 'Reports', href: '/app/reports/jobs-losing-money', route: 'app.reports.losing-jobs', permission: 'profitability.view', icon: 'dashboard' },
     { label: 'Renewals', href: '/app/agreements/renewals', route: 'app.agreements.renewals', permission: 'agreements.view', icon: 'billing' },
     { label: 'Agreement health', href: '/app/agreements/health', route: 'app.agreements.health', permission: 'agreements.view', icon: 'dashboard' },
     { label: 'Quotes', href: '/app/quotes', route: 'app.quotes.index', permission: 'quotes.view', icon: 'billing' },
@@ -74,6 +76,7 @@ const items = computed(() => [
     { label: 'Settings', href: '/app/settings/workspace', route: 'app.settings.edit', permission: 'settings.update', icon: 'settings' },
     { label: 'Job settings', href: '/app/settings/work-orders', route: 'app.work-order-settings.index', permission: 'work-order-types.manage', icon: 'settings' },
     { label: 'Agreement settings', href: '/app/settings/agreements', route: 'app.agreement-settings.index', permission: 'agreement-templates.manage', icon: 'settings' },
+    { label: 'Project settings', href: '/app/settings/projects', route: 'app.project-settings.index', permission: 'settings.update', icon: 'settings' },
     { label: 'Equipment types', href: '/app/settings/equipment-types', route: 'app.equipment-types.index', permission: 'equipment-types.manage', icon: 'equipment' },
     { label: 'Refrigerants', href: '/app/settings/refrigerants', route: 'app.refrigerants.index', permission: 'refrigerant-types.manage', icon: 'equipment' },
     { label: 'Branding', href: '/app/settings/branding', route: 'app.branding.edit', permission: 'branding.update', icon: 'branding' },
@@ -90,6 +93,10 @@ function itemCurrent(href: string, route: string): boolean {
 
     if (href === '/app/agreements') {
         return page.url === '/app/agreements' || /^\/app\/agreements\/(?!create|renewals|health)/.test(page.url);
+    }
+
+    if (href === '/app/projects') {
+        return page.url === '/app/projects' || /^\/app\/projects\/(?!create)/.test(page.url);
     }
 
     return page.url.startsWith(href) && (href !== '/app' || page.url === '/app');
@@ -181,6 +188,10 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
         <p v-if="page.props.subscription_warning" class="bg-accent px-4 py-2 text-sm font-semibold text-brand">
             {{ page.props.subscription_warning }}
         </p>
+        <p v-if="page.props.flash.project" class="bg-white px-4 py-2 text-sm text-brand">
+            {{ page.props.flash.project.message }}
+            <Link class="font-semibold underline" :href="page.props.flash.project.href">{{ page.props.flash.project.number }}</Link>
+        </p>
         <div
             v-if="page.props.impersonation?.active"
             class="flex items-center justify-between bg-accent px-4 py-2 text-sm font-semibold text-brand"
@@ -225,7 +236,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
                 </nav>
             </aside>
             <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-                <header class="flex min-w-0 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3">
+                <header class="flex h-16 min-w-0 shrink-0 items-center justify-between gap-3 border-b border-white/60 px-4 sm:px-8">
                     <button
                         type="button"
                         class="inline-flex size-9 items-center justify-center rounded-lg text-ink lg:hidden"
@@ -246,7 +257,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
                             v-model="search"
                             type="search"
                             placeholder="Search customers, equipment, technicians"
-                            class="h-9 w-full max-w-xl rounded-xl bg-[#E8F3FC] py-2 pr-4 pl-10 text-sm text-[#0b1b4a] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/20"
+                            class="h-9 w-full max-w-80 rounded-xl bg-white py-2 pr-4 pl-10 text-sm text-brand placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/20"
                             aria-label="Search"
                             autocomplete="off"
                             @focus="searchOpen = searchHits.length > 0"
@@ -282,7 +293,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash.e
                         </Dropdown>
                     </div>
                 </header>
-                <main class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-8 sm:px-8">
+                <main class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-6 sm:px-6">
                     <slot />
                 </main>
             </div>

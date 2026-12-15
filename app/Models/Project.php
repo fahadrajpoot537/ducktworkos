@@ -8,6 +8,7 @@ use App\Enums\ProjectStatus;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -51,9 +52,44 @@ class Project extends Model
     /**
      * @return HasMany<ProjectEstimate, $this>
      */
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Location, $this>
+     */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    /**
+     * @return HasMany<ProjectEstimate, $this>
+     */
     public function estimates(): HasMany
     {
         return $this->hasMany(ProjectEstimate::class);
+    }
+
+    /**
+     * @return HasMany<ProjectMilestone, $this>
+     */
+    public function milestones(): HasMany
+    {
+        return $this->hasMany(ProjectMilestone::class);
+    }
+
+    /**
+     * @return HasMany<ProjectBudgetAdjustment, $this>
+     */
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(ProjectBudgetAdjustment::class);
     }
 
     /**

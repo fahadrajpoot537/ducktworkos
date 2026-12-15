@@ -18,6 +18,7 @@ use App\Models\Technician;
 use App\Models\User;
 use App\Services\Billing\SeatCalculator;
 use App\Services\Equipment\WarrantyStatus;
+use App\Services\Operations\LosingJobs;
 use App\Support\Authorization\PermissionCache;
 use App\Support\Billing\Money;
 use App\Support\Dates\CalendarDate;
@@ -30,6 +31,7 @@ final class CompanyDashboard
         private readonly DashboardCache $cache,
         private readonly SeatCalculator $seats,
         private readonly PermissionCache $permissions,
+        private readonly LosingJobs $losingJobs,
     ) {}
 
     /**
@@ -63,6 +65,7 @@ final class CompanyDashboard
             'flags' => $allows('equipment.view') ? $this->flags() : null,
             'attention' => $this->attention($allows, $counts),
             'operations' => $allows('equipment.view') ? $this->operations($company, $allows) : null,
+            'over_budget' => $allows('profitability.view') ? $this->losingJobs->overBudget($company) : null,
         ];
     }
 

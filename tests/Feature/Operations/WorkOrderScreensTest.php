@@ -751,8 +751,8 @@ it('loads the work order list and show page in a stable number of queries', func
     $order = app(WorkOrderFactory::class)->create($company, $customer, $location, null, [], $type, $priority, 'Counted', null, null, null, $admin);
 
     assertQueryCount(23, fn () => $this->actingAs($admin)->get('/app/work-orders')->assertOk());
-    // One settings read for the photo and signature size limits.
-    assertQueryCount(27, fn () => $this->actingAs($admin)->get('/app/work-orders/'.$order->ulid)->assertOk());
+    // Settings reads for the photo and signature limits, plus the linked project.
+    assertQueryCount(28, fn () => $this->actingAs($admin)->get('/app/work-orders/'.$order->ulid)->assertOk());
 });
 
 function workOrderJpeg(): string

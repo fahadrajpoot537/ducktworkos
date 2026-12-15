@@ -114,6 +114,19 @@ class HandleInertiaRequests extends Middleware
 
                     return is_string($value) ? $value : null;
                 },
+                'project' => function () use ($request): ?array {
+                    $value = $request->session()->get('project');
+
+                    if (! is_array($value) || ! is_string($value['message'] ?? null) || ! is_string($value['href'] ?? null) || ! is_string($value['number'] ?? null)) {
+                        return null;
+                    }
+
+                    return [
+                        'message' => $value['message'],
+                        'href' => $value['href'],
+                        'number' => $value['number'],
+                    ];
+                },
             ],
             'auth' => [
                 'user' => $authUser,

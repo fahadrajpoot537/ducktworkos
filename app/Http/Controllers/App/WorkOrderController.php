@@ -18,6 +18,7 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Equipment;
 use App\Models\Location;
+use App\Models\Project;
 use App\Models\Quote;
 use App\Models\RecommendedAction;
 use App\Models\ServiceInvoice;
@@ -375,6 +376,7 @@ final class WorkOrderController extends Controller
                     'reason' => $event->reason,
                     'at' => $event->created_at?->toIso8601String(),
                 ])->values(),
+                'project' => $this->linkedProject($workOrder->id, 'source_work_order_id'),
             ],
             'entries_locked' => ServiceInvoice::query()
                 ->where('work_order_id', $workOrder->id)
@@ -656,5 +658,15 @@ final class WorkOrderController extends Controller
     private function localTime(?Carbon $value, Company $company): string
     {
         return $value instanceof Carbon ? $value->timezone($company->timezone)->format('Y-m-d\TH:i') : '';
+    }
+
+    /**
+     * @return array{ulid: string, number: string}|null
+     */
+    private function linkedProject(int $id, string $column): ?array
+    {
+        $project = Project::query()->where($column, $id)->first(['ulid', 'number']);
+
+        return $project instanceof Project ? ['ulid' => $project->ulid, 'number' => $project->number] : null;
     }
 }

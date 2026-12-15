@@ -83,6 +83,9 @@ Mail defaults to the `log` mailer. Point `MAIL_MAILER` at a real transport befor
 | `/app/scan` | Camera or typed code |
 | `/q/{token}` | Signed-in scan of one unit. Unknown, foreign, and deleted tokens look the same |
 | `/app/technicians`, `/app/users`, `/app/roles` | Team, logins, and permissions |
+| `/app/projects`, `/app/projects/create`, `/app/projects/{ulid}` | Projects, estimates, costs, and billing |
+| `/app/reports/jobs-losing-money` | Work orders and projects with a negative margin |
+| `/app/settings/projects` | Project threshold, categories, retainage, and markup |
 | `/app/settings/profile`, `/workspace`, `/branding`, `/billing` | Company settings |
 | `/app/settings/equipment-types`, `/app/settings/refrigerants` | Catalogs |
 | `/admin/login`, `/admin/two-factor` | Super Admin sign-in. Two-factor is required |
@@ -216,6 +219,20 @@ Admin has every permission below. The other roles have the marked cells.
 | audit.view, subscription.view | | | yes |
 
 `users.manage` and `technicians.manage` do not grant customer, location, or equipment actions. Those policies check the specific permission. Technician does not have `equipment.update`. Reactivate uses that permission, so a technician cannot reactivate a unit. That is a business choice, not an accident.
+
+Project permissions:
+
+| Permission | Admin | Dispatcher | Technician | Accountant |
+| --- | --- | --- | --- | --- |
+| projects.view / create / update | yes | yes | | view |
+| projects.approve / cancel | yes | | | |
+| project-estimates.manage | yes | yes | | |
+| change-orders.manage | yes | yes | | |
+| change-orders.approve | yes | | | |
+| project-costs.add | yes | yes | | |
+| project-deposits.manage | yes | | | yes |
+| project-invoices.create / send | yes | | | yes |
+| profitability.view | yes | | | yes |
 
 ## Settings, schedule, and jobs
 

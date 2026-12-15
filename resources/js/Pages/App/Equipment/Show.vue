@@ -32,6 +32,7 @@ const props = defineProps<{
         qr_token: string;
         status: string;
         replacement_flag: string;
+        project: { ulid: string; number: string } | null;
         reasons: string[];
         dismissed_until: string | null;
         notes: string | null;
@@ -124,6 +125,8 @@ function reload(section: 'timeline' | 'files' | 'contacts'): void {
             <Link v-if="can.includes('work-orders.create') && equipment.location.ulid" :href="`/app/work-orders/create?equipment=${equipment.ulid}`"><Button variant="ghost">New job</Button></Link>
             <Badge>{{ equipment.warranty.replaceAll('_', ' ') }}</Badge>
             <Badge tone="accent">{{ equipment.replacement_flag }}</Badge>
+            <Link v-if="equipment.project" class="inline-flex h-9 items-center rounded-lg bg-brand px-3 text-xs font-semibold text-white" :href="`/app/projects/${equipment.project.ulid}`">Open {{ equipment.project.number }}</Link>
+            <form v-else-if="equipment.replacement_flag === 'recommended' && can.includes('projects.create')" @submit.prevent="router.post(`/app/equipment/${equipment.ulid}/project`)"><Button type="submit">Convert to replacement proposal</Button></form>
         </div>
     </div>
     <p v-for="line in equipment.reasons" :key="line" class="mt-2 text-sm text-muted">{{ line }}</p>

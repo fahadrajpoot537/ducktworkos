@@ -59,6 +59,7 @@ const props = defineProps<{
         quotes: { ulid: string; number: string; status: string; total_cents: number }[];
         invoices: { ulid: string; number: string; status: string; total_cents: number }[];
         history: { from: string | null; to: string; reason: string | null; at: string | null }[];
+        project: { ulid: string; number: string } | null;
     };
     entries_locked: boolean;
     technicians: { ulid: string; name: string; mine: boolean }[];
@@ -358,7 +359,8 @@ function confirmAction(): void {
                     <form v-if="abilities.quote" @submit.prevent="router.post('/app/quotes', { mode: 'job', work_order_ulid: order.ulid })"><Button type="submit">Create quote</Button></form>
                     <Button v-if="abilities.return" type="button" @click="confirm = 'return'">Schedule return visit</Button>
                     <Button v-if="abilities.close" variant="ghost" type="button" @click="confirm = 'close'">Close</Button>
-                    <Button type="button" disabled title="Projects are not available yet.">Convert to project</Button>
+                    <Link v-if="order.project" class="inline-flex h-9 items-center rounded-lg bg-brand px-3 text-xs font-semibold text-white" :href="`/app/projects/${order.project.ulid}`">Open {{ order.project.number }}</Link>
+                    <form v-else-if="page.props.auth.can.includes('projects.create')" @submit.prevent="router.post(`/app/work-orders/${order.ulid}/project`)"><Button type="submit">Convert to project</Button></form>
                     <form v-if="abilities.quote" class="flex flex-wrap items-end gap-2" @submit.prevent="replacement.transform((data) => ({ mode: 'replacement', work_order_ulid: order.ulid, unit_price_cents: Number(data.unit_price_cents) })).post('/app/quotes')">
                         <Input id="replacement_price" v-model.number="replacement.unit_price_cents" type="number" label="Replacement price (cents)" :error="replacement.errors.unit_price_cents" />
                         <Button type="submit" :disabled="replacement.processing">Quote replacement</Button>

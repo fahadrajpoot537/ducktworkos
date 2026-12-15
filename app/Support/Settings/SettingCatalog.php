@@ -54,6 +54,8 @@ final class SettingCatalog
             'projects.over_budget_threshold_percent' => self::integer('Over-budget threshold (percent)', 'Projects', 10, 'percent', 0, 100),
             'projects.default_markup_bps' => self::integer('Default markup (basis points)', 'Projects', 2000, 'bps', 0, 10000),
             'projects.retainage_bps' => self::integer('Retainage (basis points)', 'Projects', 0, 'bps', 0, 10000),
+            'projects.default_contingency_bps' => self::integer('Default contingency (basis points)', 'Projects', 0, 'bps', 0, 10000),
+            'projects.cost_categories' => self::text('Project cost categories', 'Projects', 'labor,material,subcontract,equipment,other'),
             'projects.over_budget_notify' => self::boolean('Email when a project crosses budget', 'Projects', true, 'enabled'),
         ];
     }

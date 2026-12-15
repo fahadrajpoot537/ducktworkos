@@ -15,6 +15,7 @@ use App\Models\EquipmentFile;
 use App\Models\EquipmentServiceEvent;
 use App\Models\EquipmentType;
 use App\Models\Location;
+use App\Models\Project;
 use App\Models\RefrigerantType;
 use App\Queries\App\EquipmentIndexQuery;
 use App\Queries\App\EquipmentTimelineQuery;
@@ -158,6 +159,7 @@ final class EquipmentController extends Controller
                     'name' => $equipment->location?->customer?->name,
                 ],
                 'type' => $equipment->equipmentType?->name,
+                'project' => $this->linkedProject($equipment->id),
                 'equipment_type_ulid' => $equipment->equipmentType?->ulid,
                 'refrigerant_type_ulid' => $equipment->refrigerantType?->ulid,
             ],
@@ -292,5 +294,15 @@ final class EquipmentController extends Controller
                 $equipment->refrigerant_type = $refrigerant->name;
             }
         }
+    }
+
+    /**
+     * @return array{ulid: string, number: string}|null
+     */
+    private function linkedProject(int $id): ?array
+    {
+        $project = Project::query()->where('source_equipment_id', $id)->first(['ulid', 'number']);
+
+        return $project instanceof Project ? ['ulid' => $project->ulid, 'number' => $project->number] : null;
     }
 }

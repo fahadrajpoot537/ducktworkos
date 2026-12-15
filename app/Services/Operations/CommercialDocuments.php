@@ -326,7 +326,7 @@ final class CommercialDocuments
     }
 
     /**
-     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int, milestone_id?: int}>  $lines
      */
     public function invoiceProject(Project $project, array $lines, string $type): ServiceInvoice
     {
@@ -471,8 +471,8 @@ final class CommercialDocuments
     }
 
     /**
-     * @param  list<array{description: string, quantity: string, unit_price_cents: int}>  $lines
-     * @return array{subtotal: int, tax: int, total: int, lines: list<array{description: string, quantity: string, unit_price_cents: int, line_total_cents: int}>}
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int, milestone_id?: int}>  $lines
+     * @return array{subtotal: int, tax: int, total: int, lines: list<array{description: string, quantity: string, unit_price_cents: int, line_total_cents: int, milestone_id?: int}>}
      */
     private function price(Company $company, array $lines): array
     {
@@ -483,12 +483,18 @@ final class CommercialDocuments
         foreach ($lines as $line) {
             $total = Cents::line($line['unit_price_cents'], $line['quantity']);
             $subtotal += $total;
-            $priced[] = [
+            $row = [
                 'description' => $line['description'],
                 'quantity' => $line['quantity'],
                 'unit_price_cents' => $line['unit_price_cents'],
                 'line_total_cents' => $total,
             ];
+
+            if (isset($line['milestone_id'])) {
+                $row['milestone_id'] = $line['milestone_id'];
+            }
+
+            $priced[] = $row;
         }
 
         $tax = Cents::tax($subtotal, $bps);
@@ -526,7 +532,7 @@ final class CommercialDocuments
     }
 
     /**
-     * @param  list<array{description: string, quantity: string, unit_price_cents: int, line_total_cents: int}>  $lines
+     * @param  list<array{description: string, quantity: string, unit_price_cents: int, line_total_cents: int, milestone_id?: int}>  $lines
      */
     private function storeLines(ServiceInvoice $invoice, array $lines): void
     {
@@ -539,6 +545,11 @@ final class CommercialDocuments
                 'sort' => $index,
             ]);
             $item->setAttribute('service_invoice_id', $invoice->id);
+
+            if (isset($line['milestone_id'])) {
+                $item->setAttribute('milestone_id', $line['milestone_id']);
+            }
+
             $item->save();
         }
     }

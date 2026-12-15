@@ -55,6 +55,7 @@ const props = defineProps<{
         };
         failures: Array<{ title: string; failures: number; href: string }>;
     } | null;
+    over_budget?: { count: number; rows: Array<{ ulid: string; number: string; title: string }> } | null;
 }>();
 
 const metrics = computed(() => {
@@ -222,6 +223,17 @@ const donut = computed(() => {
                     :class="card.tone === 'yellow' ? 'bg-accent font-bold text-brand' : card.tone === 'navy' ? 'bg-brand text-white' : 'bg-[#E8F3FC] text-brand'"
                 >{{ card.pill }}</span>
             </component>
+        </section>
+
+        <section v-if="over_budget && over_budget.count > 0" class="rounded-2xl border border-[#E8F3FC] bg-white p-6 shadow-sm">
+            <h2 class="text-lg font-bold text-brand">Over budget</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ over_budget.count }} {{ over_budget.count === 1 ? 'project is' : 'projects are' }} past the allowed threshold.</p>
+            <ul class="mt-3 space-y-2">
+                <li v-for="row in over_budget.rows" :key="row.ulid">
+                    <Link class="font-semibold text-brand" :href="`/app/projects/${row.ulid}`">{{ row.number }}</Link>
+                    <span class="text-sm text-slate-500"> {{ row.title }}</span>
+                </li>
+            </ul>
         </section>
 
         <section v-if="operations" class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_18rem]">

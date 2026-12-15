@@ -17,15 +17,21 @@ use App\Models\Location;
 use App\Models\Project;
 use App\Models\ProjectBudgetAdjustment;
 use App\Models\ProjectCostEntry;
+use App\Models\ProjectDeposit;
 use App\Models\ProjectEstimate;
 use App\Models\ProjectEstimateLine;
+use App\Models\ProjectMilestone;
+use App\Models\ProjectPhase;
 use App\Models\ServiceInvoice;
 use App\Models\User;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderLaborEntry;
+use App\Models\WorkOrderMaterialEntry;
 use App\Services\Numbering\SequenceNumberer;
 use App\Services\SettingsResolver;
 use App\Support\Audit\AuditLogger;
 use App\Support\Billing\Cents;
+use App\Support\Equipment\ReplacementReasonText;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -86,7 +92,7 @@ final class ProjectWorkflow
             null,
             $equipment->id,
             $title !== '' ? $title : 'Replacement proposal',
-            'Recommended replacement for '.$equipment->manufacturer.' '.$equipment->model,
+            $this->replacementScope($equipment),
             $actor,
         );
     }
@@ -309,7 +315,7 @@ final class ProjectWorkflow
         ];
     }
 
-    public function recordCost(Project $project, string $category, string $description, string $quantity, int $unitCostCents, string $spentOn, ?string $sourceType, ?int $sourceId): ProjectCostEntry
+    public function recordCost(Project $project, string $category, string $description, string $quantity, int $unitCostCents, string $spentOn, ?string $sourceType, ?int $sourceId, ?int $phaseId = null): ProjectCostEntry
     {
         if ($sourceType !== null && $sourceId !== null) {
             $existing = ProjectCostEntry::query()->where('source_type', $sourceType)->where('source_id', $sourceId)->first();
@@ -319,6 +325,7 @@ final class ProjectWorkflow
             }
         }
 
+        $phase = $this->phaseOnProject($project, $phaseId);
         $total = Cents::line($unitCostCents, $quantity);
 
         try {
@@ -330,6 +337,7 @@ final class ProjectWorkflow
                 'total_cents' => $total,
             ]);
             $entry->setAttribute('project_id', $project->id);
+            $entry->setAttribute('project_phase_id', $phase?->id);
             $entry->setAttribute('spent_on', $spentOn);
             $entry->setAttribute('source_type', $sourceType);
             $entry->setAttribute('source_id', $sourceId);
@@ -465,10 +473,12 @@ final class ProjectWorkflow
         return $locked;
     }
 
-    private function transition(Project $project, ProjectStatus $to): void
+    /**
+     * @return list<ProjectStatus>
+     */
+    public function destinations(ProjectStatus $from): array
     {
-        $from = $project->status;
-        $allowed = match ($from) {
+        return match ($from) {
             ProjectStatus::Draft => [ProjectStatus::Estimating, ProjectStatus::Canceled],
             ProjectStatus::Estimating => [ProjectStatus::Proposed, ProjectStatus::Canceled],
             ProjectStatus::Proposed => [ProjectStatus::Approved, ProjectStatus::Canceled],
@@ -477,8 +487,288 @@ final class ProjectWorkflow
             ProjectStatus::OnHold => [ProjectStatus::InProgress, ProjectStatus::Canceled],
             ProjectStatus::Completed, ProjectStatus::Canceled => [],
         };
+    }
 
-        if (! in_array($to, $allowed, true)) {
+    public function createManual(Company $company, Customer $customer, ?Location $location, string $title, ?string $scope, ?string $start, ?string $end, User $actor): Project
+    {
+        if ($location instanceof Location && (int) $location->customer_id !== (int) $customer->id) {
+            throw ValidationException::withMessages(['location' => 'That location does not belong to this customer.']);
+        }
+
+        return DB::transaction(function () use ($company, $customer, $location, $title, $scope, $start, $end, $actor): Project {
+            $project = new Project([
+                'title' => $title,
+                'scope' => $scope,
+            ]);
+            $project->setAttribute('number', $this->numbers->next($company->id, 'project', 'PR-'));
+            $project->setAttribute('customer_id', $customer->id);
+            $project->setAttribute('location_id', $location?->id);
+            $project->setAttribute('origin', 'manual');
+            $project->setAttribute('status', ProjectStatus::Draft);
+            $project->setAttribute('start_date', $start);
+            $project->setAttribute('end_date', $end);
+            $project->save();
+            $this->audit->log('projects.created', 'Project '.$project->number.' was created.', $project, ['actor' => $actor->ulid]);
+
+            return $project;
+        });
+    }
+
+    public function move(Project $project, ProjectStatus $to): Project
+    {
+        return DB::transaction(function () use ($project, $to): Project {
+            $locked = $this->lock($project);
+            $this->transition($locked, $to);
+            $this->audit->log('projects.status', 'Project '.$locked->number.' moved to '.$to->value.'.', $locked);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * @param  array{category: string, description: string, quantity: string, unit_cost_cents: int, unit_price_cents: int, markup_bps: int}  $line
+     */
+    public function addEstimateLine(Project $project, array $line, int $contingencyBps): ProjectEstimate
+    {
+        return DB::transaction(function () use ($project, $line, $contingencyBps): ProjectEstimate {
+            $locked = $this->lock($project);
+            $latest = ProjectEstimate::query()->where('project_id', $locked->id)->orderByDesc('version')->lockForUpdate()->first();
+
+            if (! $latest instanceof ProjectEstimate || $latest->locked_at !== null || $latest->status !== 'draft') {
+                return $this->addEstimate($locked, [$line], $contingencyBps);
+            }
+
+            $total = Cents::line($line['unit_price_cents'], $line['quantity']);
+            $sort = (int) ProjectEstimateLine::query()->where('project_estimate_id', $latest->id)->max('sort') + 1;
+            $row = new ProjectEstimateLine([
+                'category' => $line['category'],
+                'description' => $line['description'],
+                'quantity' => $line['quantity'],
+                'unit_cost_cents' => $line['unit_cost_cents'],
+                'unit_price_cents' => $line['unit_price_cents'],
+                'markup_bps' => $line['markup_bps'],
+                'line_total_cents' => $total,
+                'sort' => $sort,
+            ]);
+            $row->setAttribute('project_estimate_id', $latest->id);
+            $row->save();
+            $subtotal = (int) ProjectEstimateLine::query()->where('project_estimate_id', $latest->id)->sum('line_total_cents');
+            $contingency = intdiv($subtotal * max(0, $contingencyBps), 10000);
+            $latest->setAttribute('contingency_bps', max(0, $contingencyBps));
+            $latest->setAttribute('subtotal_cents', $subtotal);
+            $latest->setAttribute('total_cents', $subtotal + $contingency);
+            $latest->save();
+            $locked->setAttribute('estimated_total_cents', $latest->total_cents);
+            $locked->save();
+            $this->audit->log('projects.estimate_line', 'A line was added to estimate v'.$latest->version.'.', $locked);
+
+            return $latest;
+        });
+    }
+
+    public function addPhase(Project $project, string $name, int $sequence, ?string $start, ?string $end, int $amountCents, string $status, int $percent): ProjectPhase
+    {
+        $phase = new ProjectPhase([
+            'name' => $name,
+            'sequence' => $sequence,
+            'planned_amount_cents' => $amountCents,
+            'status' => $status,
+            'completion_percent' => $percent,
+        ]);
+        $phase->setAttribute('project_id', $project->id);
+        $phase->setAttribute('planned_start', $start);
+        $phase->setAttribute('planned_end', $end);
+        $phase->save();
+        $this->audit->log('projects.phase_added', 'Phase '.$name.' was added to '.$project->number.'.', $project);
+
+        return $phase;
+    }
+
+    public function addMilestone(Project $project, ?ProjectPhase $phase, string $name, int $sequence, ?string $plannedOn, int $amountCents, string $status, int $percent, bool $billing): ProjectMilestone
+    {
+        if ($phase instanceof ProjectPhase && (int) $phase->getAttribute('project_id') !== (int) $project->id) {
+            throw ValidationException::withMessages(['phase' => 'Choose a phase on this project.']);
+        }
+
+        $milestone = new ProjectMilestone([
+            'name' => $name,
+            'sequence' => $sequence,
+            'planned_amount_cents' => $amountCents,
+            'status' => $status,
+            'completion_percent' => $percent,
+            'billing_milestone' => $billing,
+        ]);
+        $milestone->setAttribute('project_id', $project->id);
+        $milestone->setAttribute('project_phase_id', $phase?->id);
+        $milestone->setAttribute('planned_on', $plannedOn);
+        $milestone->save();
+        $this->audit->log('projects.milestone_added', 'Milestone '.$name.' was added to '.$project->number.'.', $project);
+
+        return $milestone;
+    }
+
+    public function submitChangeOrder(ChangeOrder $order): ChangeOrder
+    {
+        if ($order->status !== 'draft') {
+            throw ValidationException::withMessages(['change_order' => 'Only a draft change order can be submitted.']);
+        }
+
+        $order->setAttribute('status', 'submitted');
+        $order->save();
+        $project = $this->projectOrFail($order->getAttribute('project_id'));
+        $this->audit->log('projects.change_order_submitted', 'Change order '.$order->number.' was submitted.', $project);
+
+        return $order;
+    }
+
+    public function rejectChangeOrder(ChangeOrder $order): ChangeOrder
+    {
+        if (! in_array($order->status, ['draft', 'submitted'], true)) {
+            throw ValidationException::withMessages(['change_order' => 'This change order cannot be rejected.']);
+        }
+
+        $order->setAttribute('status', 'rejected');
+        $order->save();
+        $project = $this->projectOrFail($order->getAttribute('project_id'));
+        $this->audit->log('projects.change_order_rejected', 'Change order '.$order->number.' was rejected.', $project);
+
+        return $order;
+    }
+
+    public function requestDeposit(Project $project, int $amountCents, bool $refundable): ProjectDeposit
+    {
+        if ($amountCents < 1) {
+            throw ValidationException::withMessages(['amount' => 'Enter the deposit amount.']);
+        }
+
+        $deposit = new ProjectDeposit([
+            'amount_cents' => $amountCents,
+            'status' => 'requested',
+            'refundable' => $refundable,
+        ]);
+        $deposit->setAttribute('project_id', $project->id);
+        $deposit->save();
+        $this->audit->log('projects.deposit_requested', 'A deposit was requested on '.$project->number.'.', $project);
+
+        return $deposit;
+    }
+
+    public function receiveDeposit(ProjectDeposit $deposit, string $method, ?string $reference): ProjectDeposit
+    {
+        if ($deposit->status !== 'requested') {
+            throw ValidationException::withMessages(['deposit' => 'This deposit was already received.']);
+        }
+
+        $deposit->setAttribute('status', 'received');
+        $deposit->setAttribute('method', $method);
+        $deposit->setAttribute('reference', $reference);
+        $deposit->save();
+        $project = $this->projectOrFail($deposit->getAttribute('project_id'));
+        $this->audit->log('projects.deposit_received', 'A deposit was received on '.$project->number.'.', $project);
+
+        return $deposit;
+    }
+
+    public function importWorkOrderCosts(Project $project): int
+    {
+        $orderId = $project->getAttribute('source_work_order_id');
+
+        if (! is_numeric($orderId)) {
+            throw ValidationException::withMessages(['work_order' => 'This project is not linked to a job.']);
+        }
+
+        $added = 0;
+
+        foreach (WorkOrderLaborEntry::query()->where('work_order_id', (int) $orderId)->orderBy('id')->get() as $labor) {
+            if (ProjectCostEntry::query()->where('source_type', 'work_order_labor')->where('source_id', $labor->id)->exists()) {
+                continue;
+            }
+
+            $description = is_string($labor->description) && $labor->description !== '' ? $labor->description : 'Job labor';
+            $this->recordCost($project, 'labor', $description, '1', Cents::labor((int) $labor->minutes, (int) $labor->hourly_rate_cents), now()->toDateString(), 'work_order_labor', (int) $labor->id);
+            $added++;
+        }
+
+        foreach (WorkOrderMaterialEntry::query()->where('work_order_id', (int) $orderId)->orderBy('id')->get() as $material) {
+            if (ProjectCostEntry::query()->where('source_type', 'work_order_material')->where('source_id', $material->id)->exists()) {
+                continue;
+            }
+
+            $this->recordCost($project, 'material', $material->description, (string) $material->quantity, (int) $material->unit_cost_cents, now()->toDateString(), 'work_order_material', (int) $material->id);
+            $added++;
+        }
+
+        return $added;
+    }
+
+    /**
+     * @return list<array{ulid: string, name: string, planned_cents: int, cost_cents: int, margin_percent: float|null}>
+     */
+    public function phaseProfitability(Project $project): array
+    {
+        /** @var array<int|string, int|string> $costs */
+        $costs = ProjectCostEntry::query()
+            ->where('project_id', $project->id)
+            ->selectRaw('project_phase_id, SUM(total_cents) as cost')
+            ->groupBy('project_phase_id')
+            ->pluck('cost', 'project_phase_id')
+            ->all();
+        $rows = [];
+
+        foreach (ProjectPhase::query()->where('project_id', $project->id)->orderBy('sequence')->orderBy('id')->get() as $phase) {
+            $cost = (int) ($costs[$phase->id] ?? 0);
+            $rows[] = [
+                'ulid' => $phase->ulid,
+                'name' => $phase->name,
+                'planned_cents' => (int) $phase->planned_amount_cents,
+                'cost_cents' => $cost,
+                'margin_percent' => Cents::marginPercent((int) $phase->planned_amount_cents, $cost),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<ProjectDeposit>
+     */
+    public function depositsForCredit(Project $project, int $maximumCents): array
+    {
+        if ($maximumCents < 1) {
+            return [];
+        }
+
+        $chosen = [];
+        $credit = 0;
+
+        foreach (ProjectDeposit::query()->where('project_id', $project->id)->where('status', 'received')->whereNull('service_invoice_id')->orderBy('id')->get() as $deposit) {
+            if ($credit + (int) $deposit->amount_cents > $maximumCents) {
+                continue;
+            }
+
+            $chosen[] = $deposit;
+            $credit += (int) $deposit->amount_cents;
+        }
+
+        return $chosen;
+    }
+
+    /**
+     * @param  list<ProjectDeposit>  $deposits
+     */
+    public function markDepositsApplied(array $deposits, ServiceInvoice $invoice): void
+    {
+        foreach ($deposits as $deposit) {
+            $deposit->setAttribute('service_invoice_id', $invoice->id);
+            $deposit->save();
+        }
+    }
+
+    private function transition(Project $project, ProjectStatus $to): void
+    {
+        $from = $project->status;
+
+        if (! in_array($to, $this->destinations($from), true)) {
             throw ValidationException::withMessages([
                 'status' => 'A project cannot move from '.$from->value.' to '.$to->value.'. Nothing was saved.',
             ]);
@@ -486,5 +776,33 @@ final class ProjectWorkflow
 
         $project->setAttribute('status', $to);
         $project->save();
+    }
+
+    private function phaseOnProject(Project $project, ?int $phaseId): ?ProjectPhase
+    {
+        if ($phaseId === null) {
+            return null;
+        }
+
+        $phase = ProjectPhase::query()->whereKey($phaseId)->where('project_id', $project->id)->first();
+
+        if (! $phase instanceof ProjectPhase) {
+            throw ValidationException::withMessages(['phase' => 'Choose a phase on this project.']);
+        }
+
+        return $phase;
+    }
+
+    private function replacementScope(Equipment $equipment): string
+    {
+        $reasons = is_array($equipment->replacement_reasons) ? $equipment->replacement_reasons : [];
+        $scope = 'Recommended replacement for '.$equipment->manufacturer.' '.$equipment->model;
+        $lines = ReplacementReasonText::lines($reasons);
+
+        if ($lines !== []) {
+            $scope .= "\n".implode("\n", $lines);
+        }
+
+        return $scope;
     }
 }
