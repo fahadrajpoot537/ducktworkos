@@ -13,6 +13,7 @@ import SectionError from '@/Components/ui/SectionError.vue';
 import Select from '@/Components/ui/Select.vue';
 import Textarea from '@/Components/ui/Textarea.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 type Line = { category: string; description: string; quantity: string; unit_cost_cents: number; unit_price_cents: number; markup_bps: number; line_total_cents: number };
 type Estimate = { ulid: string; version: number; status: string; contingency_bps: number; subtotal_cents: number; total_cents: number; approved_by_name: string | null; approved_at: string | null; locked: boolean; lines: Line[] };
@@ -67,8 +68,8 @@ const invoice = useForm({ type: 'progress', amount: '0.00', milestone_ulid: '' }
 
 const base = `/app/projects/${props.project.ulid}`;
 const categoryOptions = props.categories.map((value) => ({ value, label: value }));
-const phaseOptions = [{ value: '', label: 'No phase' }, ...props.phases.map((row) => ({ value: row.ulid, label: row.name }))];
-const milestoneOptions = [{ value: '', label: 'No milestone' }, ...props.milestones.map((row) => ({ value: row.ulid, label: row.name }))];
+const phaseOptions = computed(() => [{ value: '', label: 'No phase' }, ...props.phases.map((row) => ({ value: row.ulid, label: row.name }))]);
+const milestoneOptions = computed(() => [{ value: '', label: 'No milestone' }, ...props.milestones.map((row) => ({ value: row.ulid, label: row.name }))]);
 
 function money(cents: number): string {
     const sign = cents < 0 ? '-' : '';

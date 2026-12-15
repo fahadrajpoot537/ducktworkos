@@ -287,7 +287,7 @@ final class ProjectWorkflow
             ->sum('total_cents');
 
         if ($billed + $additionalCents > $this->currentBudget($project)) {
-            throw ValidationException::withMessages(['total' => 'This invoice would bill more than the approved budget. Nothing was saved.']);
+            throw ValidationException::withMessages(['amount' => 'This invoice would bill more than the approved budget. Nothing was saved.']);
         }
     }
 

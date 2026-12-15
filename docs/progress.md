@@ -1,27 +1,25 @@
 # Progress
 
-Resume from **ITEM 1**. Do not tick it until the browser checks below are done.
+ITEM 1 is done. Resume from **ITEM 2**.
 
-Done in this item so far:
+Verified in the browser on Northwind Mechanical, then fixed what failed:
 
-- Sidebar scrollbar is hidden on the company menu and the Super Admin menu. The menu still scrolls.
-- Project list has a date range (start date, or the day it was created when there is no start date), sortable columns (number, title, status, estimate), a Reset button, and every filter in the URL.
-- Agreement health contract margin is tested on an active agreement with linked work-order labor and material cost: value $100.00, cost $70.00, margin 30%.
+- Admin converted completed job WO-00008 to PR-00002. A second attempt shows "This is already a project." and a link to PR-00002.
+- Admin converted the Recommended unit Sample Demo to PR-00003. A second attempt shows the same message and a link to PR-00003.
+- Estimate v1 on PR-00004 was approved and locked. A later line opened v2 as a draft. The baseline stayed $100.00.
+- A saved phase now appears in the milestone Phase list on the same page. Milestone "Unit set" was added on the Replacement phase.
+- Cost of $110.00 on a $100.00 budget is not over budget. $110.01 is over budget, the page says Yes, and one `project_over_budget` notification was queued. A later cost did not queue a second one.
+- PR-00002 imported job labor of $95.00 once. The second pull says those costs are already on the project.
+- Change order CO-00002 of $20.00 was approved. Baseline stayed $100.00. Current budget became $120.00.
+- A $20.00 deposit was received (check NW-DEP-4). An invoice of $141.00 was refused on the amount field: "This invoice would bill more than the approved budget. Nothing was saved." Nothing was billed. A $100.00 progress invoice became INV-00004 for $80.00 after the deposit credit. Billed is $80.00 of $120.00 and the deposit is marked applied.
+- Profitability shows the over-budget flag. Jobs losing money lists PR-00001, WO-00011, and PR-00004. Project settings saved at the 10 percent threshold.
+- Dispatcher can open projects, start one, draft a change, and add a cost. Settings and the losing-jobs report are a friendly 403. No approve, invoice, or deposit buttons.
+- Accountant can open profitability, the losing-jobs report, invoices (create and send), and deposits. No cost form, no change-order buttons, and project settings is a friendly 403.
+- Technician list and project page are a friendly 403. Projects is not in that menu.
 
-Still open before ITEM 1 can be ticked. Browser-verify and fix:
+Fixes in this item: the phase and milestone dropdowns follow the latest page data, and an invoice over the budget reports the reason on the amount field.
 
-- Convert a completed job. A second attempt shows a friendly message and a link to the existing project.
-- Convert a unit flagged Recommended into a replacement proposal. A second attempt links to the existing project.
-- Estimate versions. An approved estimate cannot be edited. A new version is a new draft.
-- Phases and milestones.
-- Cost entries, including work-order costs imported once.
-- Change order approval writes an adjustment and leaves the baseline alone.
-- Deposit, then a progress invoice that cannot exceed the budget plus approved change orders, with the deposit applied as a credit.
-- Over budget: exactly 10% is not over. Above that is over, and one email is sent.
-- Profitability, jobs-losing-money, and /app/settings/projects.
-- Permissions: admin all; accountant view, profitability, invoices, deposits; dispatcher view/create/update/costs and no approve; technician none.
-
-- [ ] ITEM 1: Verify Projects (commit 2d5352a) is really complete
+- [x] ITEM 1: Verify Projects (commit 2d5352a) is really complete
 - [ ] ITEM 2: Functional matrix (docs/functional-matrix.md)
 - [ ] ITEM 3: Lifecycles
 - [ ] ITEM 4: Automated tests

@@ -262,7 +262,7 @@ it('refuses an invoice past the approved budget', function () {
         ->post('/app/projects/'.$project->ulid.'/invoices', [
             'type' => 'final',
             'amount' => '1.00',
-        ])->assertSessionHasErrors('total');
+        ])->assertSessionHasErrors(['amount' => 'This invoice would bill more than the approved budget. Nothing was saved.']);
 });
 
 it('flags a project only after cost passes the threshold', function () {
@@ -404,4 +404,23 @@ it('keeps project list filters in the url and ignores an unknown sort', function
     $this->actingAs($admin)->get('/app/projects?sort=id&direction=asc&date_from=not-a-date')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('filters.sort', '')->where('filters.date_from', ''));
+});
+
+it('includes a saved phase on the next read so a milestone can use it', function () {
+    [$admin, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+    $customer = Customer::factory()->create();
+    $project = app(ProjectWorkflow::class)->createManual($company, $customer, null, 'Phase', null, null, null, $admin);
+
+    $this->actingAs($admin)->post('/app/projects/'.$project->ulid.'/phases', [
+        'name' => 'Replacement',
+        'sequence' => 1,
+        'amount' => '100.00',
+        'status' => 'planned',
+        'completion_percent' => 0,
+    ])->assertRedirect();
+
+    $this->actingAs($admin)->get('/app/projects/'.$project->ulid.'?tab=phases')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('phases.0.name', 'Replacement')->where('phases.0.ulid', fn ($ulid) => is_string($ulid) && $ulid !== ''));
 });
