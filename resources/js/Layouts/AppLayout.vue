@@ -59,6 +59,9 @@ const items = computed(() => [
     { label: 'Work orders', href: '/app/work-orders', route: 'app.work-orders.index', permission: 'work-orders.view', icon: 'equipment' },
     { label: 'Dispatch', href: '/app/dispatch', route: 'app.dispatch.index', permission: 'dispatch.view', icon: 'technicians' },
     { label: 'My day', href: '/app/my-day', route: 'app.my-day', permission: 'work-orders.view', icon: 'equipment' },
+    { label: 'Agreements', href: '/app/agreements', route: 'app.agreements.index', permission: 'agreements.view', icon: 'billing' },
+    { label: 'Renewals', href: '/app/agreements/renewals', route: 'app.agreements.renewals', permission: 'agreements.view', icon: 'billing' },
+    { label: 'Agreement health', href: '/app/agreements/health', route: 'app.agreements.health', permission: 'agreements.view', icon: 'dashboard' },
     { label: 'Quotes', href: '/app/quotes', route: 'app.quotes.index', permission: 'quotes.view', icon: 'billing' },
     { label: 'Invoices', href: '/app/invoices', route: 'app.invoices.index', permission: 'service-invoices.view', icon: 'billing' },
     { label: 'Notifications', href: '/app/notifications', route: 'app.notifications.index', permission: 'audit.view', icon: 'settings' },
@@ -70,6 +73,7 @@ const items = computed(() => [
     { label: 'Company', href: '/app/settings/profile', route: 'app.profile.edit', permission: 'company.update', icon: 'company' },
     { label: 'Settings', href: '/app/settings/workspace', route: 'app.settings.edit', permission: 'settings.update', icon: 'settings' },
     { label: 'Job settings', href: '/app/settings/work-orders', route: 'app.work-order-settings.index', permission: 'work-order-types.manage', icon: 'settings' },
+    { label: 'Agreement settings', href: '/app/settings/agreements', route: 'app.agreement-settings.index', permission: 'agreement-templates.manage', icon: 'settings' },
     { label: 'Equipment types', href: '/app/settings/equipment-types', route: 'app.equipment-types.index', permission: 'equipment-types.manage', icon: 'equipment' },
     { label: 'Refrigerants', href: '/app/settings/refrigerants', route: 'app.refrigerants.index', permission: 'refrigerant-types.manage', icon: 'equipment' },
     { label: 'Branding', href: '/app/settings/branding', route: 'app.branding.edit', permission: 'branding.update', icon: 'branding' },
@@ -82,6 +86,10 @@ function itemOpen(route: string): boolean {
 function itemCurrent(href: string, route: string): boolean {
     if (lock.value.locked) {
         return route === 'app.billing.show';
+    }
+
+    if (href === '/app/agreements') {
+        return page.url === '/app/agreements' || /^\/app\/agreements\/(?!create|renewals|health)/.test(page.url);
     }
 
     return page.url.startsWith(href) && (href !== '/app' || page.url === '/app');

@@ -238,6 +238,8 @@ A company can override the warranty window with company setting `equipment.warra
 | `billing:generate` | Daily 02:15 | Issues the next period invoice |
 | `equipment:refresh-flags` | Daily 03:10 | Recomputes replacement flags |
 | `equipment:purge-files` | Daily 03:40 | Deletes files past the retention setting |
+| `agreements:generate-work-orders` | Daily 04:10 | Creates one work order per due visit and marks a visit missed once the grace period has passed. Running it twice does not create a second work order. |
+| `agreements:send-reminders` | Daily 04:25 | Sends each renewal reminder once. The unique key is the agreement and the day offset. |
 | `locations:encrypt-access-notes` | Manual, once | Encrypts leftover plaintext access notes |
 
 | Job or mail | When |

@@ -14,13 +14,18 @@ use App\Http\Responses\LogoutResponse;
 use App\Http\Responses\TwoFactorLoginResponse;
 use App\Listeners\RecordAuthActivity;
 use App\Listeners\RecordMailDelivery;
+use App\Models\AgreementVisit;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Equipment;
 use App\Models\Invitation;
 use App\Models\Location;
+use App\Models\ServiceAgreement;
 use App\Models\Technician;
 use App\Models\User;
+use App\Models\WorkOrderLaborEntry;
+use App\Models\WorkOrderMaterialEntry;
+use App\Observers\BustAgreementHealth;
 use App\Observers\BustDashboardCache;
 use App\Policies\RolePolicy;
 use App\Services\Billing\BillingGateway;
@@ -112,6 +117,10 @@ class AppServiceProvider extends ServiceProvider
         User::observe(BustDashboardCache::class);
         Technician::observe(BustDashboardCache::class);
         Invitation::observe(BustDashboardCache::class);
+        ServiceAgreement::observe(BustAgreementHealth::class);
+        AgreementVisit::observe(BustAgreementHealth::class);
+        WorkOrderLaborEntry::observe(BustAgreementHealth::class);
+        WorkOrderMaterialEntry::observe(BustAgreementHealth::class);
 
         Gate::policy(Role::class, RolePolicy::class);
 

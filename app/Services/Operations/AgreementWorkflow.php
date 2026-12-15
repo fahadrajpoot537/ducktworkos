@@ -111,18 +111,100 @@ final class AgreementWorkflow
 
     public function cancel(ServiceAgreement $agreement, string $reason): ServiceAgreement
     {
+        return $this->close($agreement, $reason, 'agreements.canceled', 'was canceled');
+    }
+
+    public function markLost(ServiceAgreement $agreement, string $reason): ServiceAgreement
+    {
+        return $this->close($agreement, $reason, 'agreements.lost', 'was marked lost');
+    }
+
+    /**
+     * @param  list<array{equipment: Equipment, cadence: string|null, interval_months: int|null}>  $units
+     */
+    public function updateDraft(
+        ServiceAgreement $agreement,
+        Customer $customer,
+        string $start,
+        string $end,
+        int $arrCents,
+        string $billingFrequency,
+        string $includedHours,
+        int $materialsCapCents,
+        ?string $exclusions,
+        ?int $slaHours,
+        ?int $templateId,
+        bool $autoRenew,
+        array $units,
+        ?string $notes,
+    ): ServiceAgreement {
+        if ($units === []) {
+            throw ValidationException::withMessages(['equipment' => 'Choose at least one unit for this agreement.']);
+        }
+
+        if (CarbonImmutable::parse($end)->lessThanOrEqualTo(CarbonImmutable::parse($start))) {
+            throw ValidationException::withMessages(['end_date' => 'The end date must be after the start date.']);
+        }
+
+        return DB::transaction(function () use ($agreement, $customer, $start, $end, $arrCents, $billingFrequency, $includedHours, $materialsCapCents, $exclusions, $slaHours, $templateId, $autoRenew, $units, $notes): ServiceAgreement {
+            $locked = $this->lock($agreement);
+
+            if ($locked->status !== AgreementStatus::Draft) {
+                throw ValidationException::withMessages(['status' => 'Only a draft agreement can be edited. Nothing was saved.']);
+            }
+
+            $company = Company::query()->findOrFail($locked->company_id);
+            $locked->fill([
+                'auto_renew' => $autoRenew,
+                'billing_frequency' => $billingFrequency,
+                'included_labor_hours' => $includedHours,
+                'materials_cap_cents' => $materialsCapCents,
+                'exclusions' => $exclusions,
+                'sla_response_hours' => $slaHours,
+                'notes' => $notes,
+            ]);
+            $locked->setAttribute('customer_id', $customer->id);
+            $locked->setAttribute('template_id', $templateId);
+            $locked->setAttribute('start_date', $start);
+            $locked->setAttribute('end_date', $end);
+            $locked->setAttribute('renewal_date', $end);
+            $locked->setAttribute('arr_cents', $arrCents);
+            $locked->save();
+            $locked->equipment()->detach();
+
+            foreach ($units as $unit) {
+                if ($unit['equipment']->customer_id !== $customer->id) {
+                    throw ValidationException::withMessages(['equipment' => 'Every unit must belong to this customer.']);
+                }
+
+                $locked->equipment()->attach($unit['equipment']->id, [
+                    'company_id' => $company->id,
+                    'cadence' => $unit['cadence'],
+                    'interval_months' => $unit['interval_months'],
+                ]);
+            }
+
+            $this->audit->log('agreements.updated', 'Agreement '.$locked->number.' was updated.', $locked);
+
+            return $locked;
+        });
+    }
+
+    public function skipVisit(AgreementVisit $visit, string $reason): AgreementVisit
+    {
         if (trim($reason) === '') {
             throw ValidationException::withMessages(['reason' => 'A reason is required.']);
         }
 
-        return DB::transaction(function () use ($agreement, $reason): ServiceAgreement {
-            $locked = $this->lock($agreement);
-            $locked->lost_reason = $reason;
-            $this->transition($locked, AgreementStatus::Canceled);
-            $this->audit->log('agreements.canceled', 'Agreement '.$locked->number.' was canceled.', $locked);
+        if ($visit->status !== 'scheduled') {
+            throw ValidationException::withMessages(['status' => 'Only a scheduled visit can be skipped. Nothing was saved.']);
+        }
 
-            return $locked;
-        });
+        $visit->status = 'skipped';
+        $visit->save();
+        $this->audit->log('agreements.visit_skipped', 'A visit was skipped.', $visit, ['reason' => trim($reason)]);
+
+        return $visit;
     }
 
     public function renew(ServiceAgreement $agreement, User $actor): ServiceAgreement
@@ -207,6 +289,13 @@ final class AgreementWorkflow
         foreach ($visits as $visit) {
             $due = CarbonImmutable::parse($visit->due_date->toDateString(), $company->timezone);
 
+            if ($visit->status === 'scheduled' && $due->addDays($grace)->lessThan($today)) {
+                $visit->status = 'missed';
+                $visit->save();
+
+                continue;
+            }
+
             if ($visit->status === 'scheduled' && $due->lessThanOrEqualTo($horizon)) {
                 $equipment = Equipment::query()->find($visit->equipment_id);
                 $customer = Customer::query()->find($agreement->customer_id);
@@ -239,11 +328,6 @@ final class AgreementWorkflow
                 $visit->status = 'work_order_created';
                 $visit->save();
                 $created++;
-            }
-
-            if ($visit->work_order_id === null && $due->addDays($grace)->lessThan($today) && $visit->status === 'scheduled') {
-                $visit->status = 'missed';
-                $visit->save();
             }
         }
 
@@ -319,6 +403,22 @@ final class AgreementWorkflow
         }
 
         return $units;
+    }
+
+    private function close(ServiceAgreement $agreement, string $reason, string $event, string $verb): ServiceAgreement
+    {
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages(['reason' => 'A reason is required.']);
+        }
+
+        return DB::transaction(function () use ($agreement, $reason, $event, $verb): ServiceAgreement {
+            $locked = $this->lock($agreement);
+            $locked->lost_reason = trim($reason);
+            $this->transition($locked, AgreementStatus::Canceled);
+            $this->audit->log($event, 'Agreement '.$locked->number.' '.$verb.'.', $locked);
+
+            return $locked;
+        });
     }
 
     private function lock(ServiceAgreement $agreement): ServiceAgreement
