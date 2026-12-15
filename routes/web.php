@@ -25,6 +25,7 @@ use App\Http\Controllers\App\EquipmentFileController;
 use App\Http\Controllers\App\EquipmentLabelController;
 use App\Http\Controllers\App\EquipmentQrController;
 use App\Http\Controllers\App\LocationController;
+use App\Http\Controllers\App\MyDayController;
 use App\Http\Controllers\App\QrController;
 use App\Http\Controllers\App\QuoteController;
 use App\Http\Controllers\App\RoleController;
@@ -256,6 +257,7 @@ Route::middleware(['auth', 'verified', 'active', 'tenant', 'throttle:app'])->pre
     Route::put('/settings/work-orders/rates/{laborRate}', [WorkOrderSettingsController::class, 'updateRate'])->name('app.work-order-settings.rates.update');
     Route::post('/settings/work-orders/checklists', [WorkOrderSettingsController::class, 'storeChecklist'])->name('app.work-order-settings.checklists.store');
     Route::put('/settings/work-orders/checklists/{checklistTemplate}', [WorkOrderSettingsController::class, 'updateChecklist'])->name('app.work-order-settings.checklists.update');
+    Route::get('/my-day', [MyDayController::class, 'index'])->name('app.my-day');
     Route::get('/dispatch', [DispatchController::class, 'index'])->name('app.dispatch.index');
     Route::post('/dispatch/{workOrder}/move', [DispatchController::class, 'move'])->name('app.dispatch.move');
     Route::get('/notifications', [CompanyNotificationController::class, 'index'])->name('app.notifications.index');
