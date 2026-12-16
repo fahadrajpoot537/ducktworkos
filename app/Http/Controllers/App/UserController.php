@@ -55,7 +55,7 @@ final class UserController extends Controller
         abort_unless($user instanceof User, 403);
         $action->execute($this->company(), $user, $data['email'], $data['role']);
 
-        return back()->with('success', 'Invitation queued.');
+        return back()->with('success', 'Invitation sent.');
     }
 
     public function update(Request $request, User $user, ProvisionCompany $provision, LastAdminGuard $guard, PermissionCache $cache, AuditLogger $audit, RoleRank $ranks): RedirectResponse
@@ -152,9 +152,9 @@ final class UserController extends Controller
         ])->save();
 
         app(CreateInvitationAction::class)->deliver($invitation, $this->company(), $plain);
-        $audit->log('invitation.resent', 'Queued an invitation again.', $invitation);
+        $audit->log('invitation.resent', 'Sent an invitation again.', $invitation);
 
-        return back()->with('success', 'Invitation queued.');
+        return back()->with('success', 'Invitation sent.');
     }
 
     public function revoke(Invitation $invitation, AuditLogger $audit): RedirectResponse

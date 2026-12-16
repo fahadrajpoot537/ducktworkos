@@ -78,8 +78,7 @@ function saveTechnician(ulid: string): void {
                 <Button class="w-full rounded-xl lg:w-auto" type="submit" :disabled="invite.processing">Send invitation</Button>
             </div>
             <p v-if="page.props.flash.invite_url" class="mt-4 break-all text-sm text-[#0b1b4a]">
-                The invitation is queued. It is marked sent only after the mail worker delivers it.
-                Accept link:
+                The invitation email was sent. If it is not in the inbox, open this link:
                 <a :href="page.props.flash.invite_url" class="font-semibold text-brand underline">{{ page.props.flash.invite_url }}</a>
             </p>
         </div>

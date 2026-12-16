@@ -19,8 +19,10 @@ final class AcceptInvitationController extends Controller
 {
     public function create(Request $request, string $invitation): Response
     {
-        abort_unless($request->hasValidSignature(), 403);
         $invitation = $this->invitation($invitation);
+        $token = $request->string('token')->toString();
+        $tokenMatches = $token !== '' && hash_equals($invitation->token_hash, hash('sha256', $token));
+        abort_unless($request->hasValidSignature() || $tokenMatches, 403);
 
         return Inertia::render('Auth/AcceptInvite', [
             'email' => $invitation->email,

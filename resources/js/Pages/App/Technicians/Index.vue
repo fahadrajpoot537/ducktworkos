@@ -27,7 +27,8 @@ defineProps<{
     logins: Array<{ ulid: string; name: string; email: string }>;
 }>();
 
-const can = computed(() => usePage().props.auth.can);
+const page = usePage();
+const can = computed(() => page.props.auth.can);
 const form = useForm({
     first_name: '',
     last_name: '',
@@ -52,7 +53,7 @@ const columns = [
 
 <template>
     <Head title="Technicians" />
-    <PageHeader title="Technicians" description="Add each person who goes out on jobs. An active technician uses one billable seat. Leave “Linked login” empty unless this person should sign in." />
+    <PageHeader title="Technicians" description="Add each person who goes out on jobs. An email sends an invitation so they can create a password and sign in. Link an existing login only when they already have one. An active technician uses one billable seat." />
     <form v-if="can.includes('technicians.create') || can.includes('technicians.manage')" class="mt-5 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 sm:p-5" @submit.prevent="form.post('/app/technicians')">
         <div class="mb-4 flex items-center justify-between">
             <h2 class="text-base font-semibold text-[#0b1b4a]">Add Technician</h2>
@@ -78,6 +79,10 @@ const columns = [
                 <p v-if="form.errors.user_ulid" class="mt-1 text-sm text-red-700">{{ form.errors.user_ulid }}</p>
             </label>
             <p v-if="form.errors.status" class="text-sm text-red-700 sm:col-span-2">{{ form.errors.status }}</p>
+            <p v-if="page.props.flash.invite_url" class="break-all text-sm text-[#0b1b4a] sm:col-span-2">
+                Invitation link:
+                <a :href="String(page.props.flash.invite_url)" class="font-semibold text-brand underline">{{ page.props.flash.invite_url }}</a>
+            </p>
             <label class="flex items-center gap-2 text-sm text-[#0b1b4a] sm:col-span-2"><input v-model="form.active" type="checkbox" class="size-4 rounded border-slate-300 text-brand"> Counts as a billable seat</label>
         </div>
         <Button class="mt-4 w-full rounded-xl" type="submit" :disabled="form.processing">Add technician</Button>

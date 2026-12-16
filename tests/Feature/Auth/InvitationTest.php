@@ -34,7 +34,7 @@ it('stores only a hash and rejects an expired, reused, or wrong-email invitation
     app(TenantContext::class)->set($company->id);
 
     app(CreateInvitationAction::class)->execute($company, $admin, 'queued@example.com', 'technician');
-    Mail::assertQueued(InvitationMail::class);
+    Mail::assertSent(InvitationMail::class);
     $stored = Invitation::query()->where('email', 'queued@example.com')->firstOrFail();
     expect($stored->token_hash)->toHaveLength(64)->not->toBe('queued@example.com');
 
@@ -220,4 +220,48 @@ it('does not add a billable seat when a dispatcher or accountant accepts', funct
     expect($seats->countFromDatabase($company->id))->toBe(1)
         ->and(Technician::query()->count())->toBe(1)
         ->and(User::query()->whereIn('email', ['dispatch-seat@example.com', 'books-seat@example.com'])->count())->toBe(2);
+});
+
+it('invites a technician from the technicians page and links that login after they accept', function () {
+    [$admin, $company] = workspace();
+    app(TenantContext::class)->set($company->id);
+
+    $response = $this->actingAs($admin)->post('/app/technicians', [
+        'first_name' => 'Terry',
+        'last_name' => 'Tech',
+        'email' => 'terry.invite@example.com',
+        'phone' => '',
+        'employee_code' => '',
+        'hired_at' => '',
+        'notes' => '',
+        'active' => true,
+        'user_ulid' => '',
+        'skills' => [],
+    ])->assertRedirect()->assertSessionHas('invite_url');
+
+    Mail::assertSent(InvitationMail::class, fn (InvitationMail $mail): bool => $mail->hasTo('terry.invite@example.com'));
+
+    $url = (string) $response->getSession()->get('invite_url');
+    $query = [];
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    unset($query['signature']);
+    $path = (string) parse_url($url, PHP_URL_PATH);
+
+    $this->get($path.'?'.http_build_query($query))->assertOk();
+
+    $this->post('/logout');
+    $this->post($url, [
+        'token' => $query['token'] ?? '',
+        'name' => 'Terry Tech',
+        'email' => 'terry.invite@example.com',
+        'password' => 'correct-horse-battery-staple',
+        'password_confirmation' => 'correct-horse-battery-staple',
+    ])->assertRedirect(route('app.dashboard'));
+
+    app(TenantContext::class)->set($company->id);
+    $technician = Technician::query()->where('email', 'terry.invite@example.com')->firstOrFail();
+    $login = User::query()->where('email', 'terry.invite@example.com')->firstOrFail();
+
+    expect($technician->user_id)->toBe($login->id)
+        ->and($login->hasRole('technician'))->toBeTrue();
 });

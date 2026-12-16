@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
+use App\Actions\Invitations\CreateInvitationAction;
 use App\Enums\TimeOffType;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\TechnicianRequest;
 use App\Models\Company;
+use App\Models\Scopes\CompanyScope;
 use App\Models\Skill;
 use App\Models\Technician;
 use App\Models\TechnicianAvailabilityRule;
@@ -21,6 +23,7 @@ use App\Support\Audit\AuditLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,13 +70,23 @@ final class TechnicianController extends Controller
         $data = $request->validated();
         $data['employee_code'] = $this->blankToNull($data['employee_code'] ?? null);
         $data['user_id'] = $this->linkedUserId($request, $writer);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $inviteEmail = $this->claimExistingLogin($company, $data);
         $active = (bool) $data['active'];
         /** @var list<array<string, mixed>> $skills */
         $skills = $data['skills'] ?? [];
         $technician = $writer->create($company, $data, $skills, $active);
         $audit->log($active ? 'technicians.activated' : 'technicians.created', 'Saved a technician.', $technician);
 
-        return to_route('app.technicians.show', $technician)->with('success', 'Technician saved.');
+        if ($inviteEmail !== null) {
+            app(CreateInvitationAction::class)->execute($company, $actor, $inviteEmail, 'technician');
+        }
+
+        return to_route('app.technicians.show', $technician)->with(
+            'success',
+            $inviteEmail === null ? 'Technician saved.' : 'Technician saved. An invitation was sent to '.$inviteEmail.'.',
+        );
     }
 
     public function show(Technician $technician): Response
@@ -152,6 +165,15 @@ final class TechnicianController extends Controller
             $writer->deactivate($company, $technician, 'Updated from the technician form.');
         }
 
+        $data['user_id'] = $this->linkedUserId($request, $writer);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $previousEmail = Str::lower(trim((string) $technician->email));
+        $inviteEmail = $technician->user_id === null ? $this->claimExistingLogin($company, $data) : null;
+
+        if ($inviteEmail === $previousEmail) {
+            $inviteEmail = null;
+        }
         $technician->fill([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
@@ -160,14 +182,21 @@ final class TechnicianController extends Controller
             'employee_code' => $this->blankToNull($data['employee_code'] ?? null),
             'hired_at' => $data['hired_at'] ?? null,
             'notes' => $data['notes'] ?? null,
-            'user_id' => $this->linkedUserId($request, $writer),
+            'user_id' => $data['user_id'],
         ])->save();
         /** @var list<array<string, mixed>> $skills */
         $skills = $data['skills'] ?? [];
         $writer->syncSkills($company, $technician, $skills);
         $audit->log('technicians.updated', 'Updated a technician.', $technician);
 
-        return back()->with('success', 'Technician updated.');
+        if ($inviteEmail !== null) {
+            app(CreateInvitationAction::class)->execute($company, $actor, $inviteEmail, 'technician');
+        }
+
+        return back()->with(
+            'success',
+            $inviteEmail === null ? 'Technician updated.' : 'Technician updated. An invitation was sent to '.$inviteEmail.'.',
+        );
     }
 
     public function activate(Technician $technician, TechnicianWriter $writer, AuditLogger $audit): RedirectResponse
@@ -237,6 +266,38 @@ final class TechnicianController extends Controller
         $audit->log('technicians.time_off_removed', 'Removed technician time off.', $technician);
 
         return back()->with('success', 'Time off removed.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function claimExistingLogin(Company $company, array &$data): ?string
+    {
+        if ($data['user_id'] !== null) {
+            return null;
+        }
+
+        $email = is_string($data['email'] ?? null) ? Str::lower(trim($data['email'])) : '';
+
+        if ($email === '') {
+            return null;
+        }
+
+        $existing = User::withoutGlobalScope(CompanyScope::class)->where('email', $email)->first();
+
+        if (! $existing instanceof User) {
+            return $email;
+        }
+
+        if ((int) $existing->company_id !== (int) $company->id) {
+            throw ValidationException::withMessages([
+                'email' => 'That email already belongs to another company.',
+            ]);
+        }
+
+        $data['user_id'] = (int) $existing->getKey();
+
+        return null;
     }
 
     private function linkedUserId(TechnicianRequest $request, TechnicianWriter $writer): ?int

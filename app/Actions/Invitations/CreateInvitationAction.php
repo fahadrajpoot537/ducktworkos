@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use DateTimeInterface;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -44,7 +45,7 @@ final class CreateInvitationAction
         $invitation->save();
 
         $this->deliver($invitation, $company, $plain);
-        $this->audit->log('invitation.sent', 'Queued an invitation.', $invitation, [
+        $this->audit->log('invitation.sent', 'Sent an invitation.', $invitation, [
             'email' => $invitation->email,
             'role' => $role,
         ]);
@@ -55,10 +56,7 @@ final class CreateInvitationAction
     public function deliver(Invitation $invitation, Company $company, string $plain): void
     {
         $expiresAt = $invitation->expires_at ?? now()->addDays(7);
-        $url = URL::temporarySignedRoute('invitations.accept', $expiresAt, [
-            'invitation' => $invitation->ulid,
-            'token' => $plain,
-        ]);
+        $url = $this->acceptUrl($invitation->ulid, $plain, $expiresAt);
         session()->flash('invite_url', $url);
         $invitation->forceFill([
             'delivery_status' => 'queued',
@@ -74,7 +72,11 @@ final class CreateInvitationAction
         $mail->deliveryKey = 'invitation:'.$invitation->ulid;
 
         try {
-            Mail::to($invitation->email)->queue($mail);
+            Mail::to($invitation->email)->sendNow($mail);
+            $invitation->forceFill([
+                'delivery_status' => 'sent',
+                'delivery_error' => null,
+            ])->save();
         } catch (Throwable) {
             $invitation->forceFill([
                 'delivery_status' => 'failed',
@@ -82,8 +84,29 @@ final class CreateInvitationAction
             ])->save();
 
             throw ValidationException::withMessages([
-                'email' => 'Email could not be sent. Resend.',
+                'email' => 'Email could not be sent. Use the invitation link on this page, or resend after mail is working.',
             ]);
+        }
+    }
+
+    private function acceptUrl(string $ulid, string $plain, DateTimeInterface $expiresAt): string
+    {
+        $previous = config('app.url');
+        $root = request()->getSchemeAndHttpHost();
+
+        if ($root !== '') {
+            URL::forceRootUrl($root);
+        }
+
+        try {
+            return URL::temporarySignedRoute('invitations.accept', $expiresAt, [
+                'invitation' => $ulid,
+                'token' => $plain,
+            ]);
+        } finally {
+            if (is_string($previous) && $previous !== '') {
+                URL::forceRootUrl($previous);
+            }
         }
     }
 }

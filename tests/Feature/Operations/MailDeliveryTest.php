@@ -34,10 +34,11 @@ it('queues an invitation once and shows a failed delivery instead of sent', func
 
     $invitation = app(CreateInvitationAction::class)->execute($company, $admin, 'new-tech@example.com', 'technician');
 
-    Mail::assertQueued(InvitationMail::class, fn (InvitationMail $mail): bool => $mail->hasTo('new-tech@example.com'));
-    Mail::assertQueued(InvitationMail::class, 1);
-    expect($invitation->fresh()?->getAttribute('delivery_status'))->toBe('queued');
+    Mail::assertSent(InvitationMail::class, fn (InvitationMail $mail): bool => $mail->hasTo('new-tech@example.com'));
+    Mail::assertSent(InvitationMail::class, 1);
+    expect($invitation->fresh()?->getAttribute('delivery_status'))->toBe('sent');
 
+    $invitation->forceFill(['delivery_status' => 'queued'])->save();
     app(DeliveryRecorder::class)->failed('invitation:'.$invitation->ulid);
 
     $this->actingAs($admin)->get('/app/users')

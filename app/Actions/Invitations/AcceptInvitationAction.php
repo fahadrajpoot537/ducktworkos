@@ -8,6 +8,7 @@ use App\Actions\Companies\ProvisionCompany;
 use App\Enums\RoleName;
 use App\Enums\UserStatus;
 use App\Models\Invitation;
+use App\Models\Technician;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Tenancy\TenantContext;
@@ -64,9 +65,23 @@ final class AcceptInvitationAction
             }
 
             $invitation->forceFill(['accepted_at' => now()])->save();
+            $this->linkTechnician($user, $email);
             $this->audit->log('invitation.accepted', 'Accepted an invitation.', $invitation);
 
             return $user;
         });
+    }
+
+    private function linkTechnician(User $user, string $email): void
+    {
+        $match = Technician::query()
+            ->whereNull('user_id')
+            ->whereRaw('LOWER(email) = ?', [Str::lower($email)])
+            ->orderBy('id')
+            ->first();
+
+        if ($match instanceof Technician) {
+            $match->forceFill(['user_id' => $user->id])->save();
+        }
     }
 }
