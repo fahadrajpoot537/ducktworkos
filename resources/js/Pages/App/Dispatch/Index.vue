@@ -47,7 +47,6 @@ const assignUlid = ref('');
 const assignTech = ref('');
 const assignStart = ref('');
 const assignEnd = ref('');
-const hours = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 function shiftDate(iso: string, daysToAdd: number): string {
     const [year, month, day] = iso.split('-').map(Number);
     const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
@@ -99,6 +98,24 @@ function jobsOnBoard(tech: string): Job[] {
         return props.view === 'week' ? days.value.includes(day) : day === props.date;
     });
 }
+
+const hours = computed(() => {
+    const present = new Set<number>([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+
+    if (props.view === 'day') {
+        for (const tech of props.technicians) {
+            for (const job of jobsOnBoard(tech.ulid)) {
+                const hour = companyHour(job.scheduled_start_at ?? '');
+
+                if (Number.isInteger(hour) && hour >= 0 && hour <= 23) {
+                    present.add(hour);
+                }
+            }
+        }
+    }
+
+    return [...present].sort((left, right) => left - right);
+});
 
 function jobsFor(tech: string, slot: string | number): Job[] {
     return jobs.value.filter((job) => {
