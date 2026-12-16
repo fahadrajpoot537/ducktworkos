@@ -1,1 +1,0 @@
-import{d as t,o,c as r,n as i,C as m}from"./app-D3pxTupX.js";const d=t({__name:"FilterBar",emits:["submit"],setup(n){return(e,s)=>(o(),r("form",{class:"mt-6 mb-16 grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4",onSubmit:s[0]||(s[0]=i(a=>e.$emit("submit"),["prevent"]))},[m(e.$slots,"default")],32))}});export{d as _};

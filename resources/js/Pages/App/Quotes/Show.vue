@@ -19,6 +19,7 @@ const props = defineProps<{
         number: string;
         status: string;
         customer: string | null;
+        recipient: string | null;
         subtotal_cents: number;
         tax_cents: number;
         total_cents: number;
@@ -33,7 +34,10 @@ const props = defineProps<{
     locations: { ulid: string; name: string }[];
 }>();
 
-const can = computed(() => usePage().props.auth.can);
+const page = usePage();
+const can = computed(() => page.props.auth.can);
+const flash = computed(() => page.props.flash.success);
+const quoteUrl = computed(() => page.props.flash.quote_url);
 const editor = useForm({
     valid_until: props.quote.valid_until ?? '',
     lines: props.quote.items.map((item) => ({ description: item.description, quantity: item.quantity, unit_price_cents: item.unit_price_cents })),
@@ -57,11 +61,28 @@ function money(cents: number): string {
 
 <template>
     <Head :title="quote.number" />
+    <div class="mx-auto flex max-w-3xl flex-col gap-5">
     <Link class="text-sm font-semibold text-brand" href="/app/quotes">Quotes</Link>
-    <h1 class="text-2xl font-semibold text-ink">{{ quote.number }}</h1>
-    <p class="mt-2 flex flex-wrap items-center gap-2 text-slate">{{ quote.customer }} <StatusBadge :status="quote.status" /></p>
-    <SectionError class="mt-6 space-y-6">
-        <ul class="rounded-xl bg-white p-4 text-sm ring-1 ring-line">
+    <div>
+        <h1 class="inline-block border-b-4 border-accent pb-0.5 text-2xl font-bold text-brand">{{ quote.number }}</h1>
+        <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-brand/70">
+            <span v-if="quote.customer">{{ quote.customer }}</span>
+            <StatusBadge :status="quote.status" />
+        </p>
+    </div>
+    <div v-if="flash || quoteUrl" class="space-y-2 rounded-xl border-t-4 border-accent bg-white px-4 py-3 text-sm text-brand shadow-sm">
+        <p v-if="flash">{{ flash }}</p>
+        <p v-if="quoteUrl" class="break-all">
+            Customer link:
+            <a :href="quoteUrl" class="font-semibold underline" target="_blank" rel="noreferrer">{{ quoteUrl }}</a>
+        </p>
+    </div>
+    <SectionError class="space-y-6">
+        <div class="rounded-xl bg-white p-4 text-sm text-brand shadow-sm">
+            <p v-if="quote.recipient">The email goes to <span class="font-semibold">{{ quote.recipient }}</span>. The customer can open the link without an account.</p>
+            <p v-else class="text-danger">This customer has no email, so Send quote cannot mail a link.</p>
+        </div>
+        <ul class="rounded-xl bg-white p-4 text-sm text-brand shadow-sm">
             <li v-for="item in quote.items" :key="item.description">{{ item.description }} · {{ item.quantity }} · {{ money(item.line_total_cents) }}</li>
             <li class="mt-2 font-semibold">Total {{ money(quote.total_cents) }}</li>
             <li v-if="quote.accepted_by_name">Accepted by {{ quote.accepted_by_name }}</li>
@@ -83,4 +104,5 @@ function money(cents: number): string {
             <div class="sm:col-span-3"><Button type="submit" :disabled="convert.processing">Create job</Button></div>
         </form>
     </SectionError>
+    </div>
 </template>

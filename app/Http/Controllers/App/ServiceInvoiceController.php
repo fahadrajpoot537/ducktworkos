@@ -218,9 +218,17 @@ final class ServiceInvoiceController extends Controller
                 $path,
                 $invoice->number.'.pdf',
             ),
+            true,
         );
 
-        return back()->with('success', 'Saved.');
+        $notice = CompanyNotification::query()->where('event_key', $key)->value('status');
+        $message = match ($notice) {
+            'failed' => 'Email could not be sent. Download the PDF from this page.',
+            null, 'skipped' => 'Email is turned off in Job settings. Download the PDF from this page.',
+            default => 'Invoice sent to '.$email.'.',
+        };
+
+        return back()->with('success', $message);
     }
 
     public function pay(ServiceInvoicePaymentRequest $request, ServiceInvoice $serviceInvoice): RedirectResponse

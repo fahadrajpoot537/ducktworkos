@@ -16,6 +16,7 @@ use App\Http\Requests\App\WorkOrderRequest;
 use App\Http\Requests\App\WorkOrderUpdateRequest;
 use App\Mail\FieldNotice;
 use App\Models\Company;
+use App\Models\CompanyNotification;
 use App\Models\Customer;
 use App\Models\Equipment;
 use App\Models\Location;
@@ -439,29 +440,47 @@ final class WorkOrderController extends Controller
             $this->companyTime($company, $request->string('scheduled_end_at')->toString()),
         );
         $technicianEmail = is_string($technician->email) && $technician->email !== '' ? $technician->email : null;
+        $assignedKey = 'work_order:'.$workOrder->id.':assigned:'.$technician->id;
         $notifier->send(
             $company,
-            'work_order:'.$workOrder->id.':assigned:'.$technician->id,
+            $assignedKey,
             'job_assigned',
             $technicianEmail,
             new FieldNotice('Job assigned', 'Job '.$workOrder->number, 'You are assigned to '.$workOrder->number.'.'),
+            true,
         );
+
+        $scheduledKey = null;
 
         if ($start !== '') {
             $customer = Customer::query()->find($workOrder->customer_id);
             $billing = $customer?->getAttribute('billing_email');
             $fallback = $customer?->getAttribute('email');
             $customerEmail = is_string($billing) && $billing !== '' ? $billing : (is_string($fallback) ? $fallback : null);
+            $scheduledKey = 'work_order:'.$workOrder->id.':scheduled:'.$start;
             $notifier->send(
                 $company,
-                'work_order:'.$workOrder->id.':scheduled:'.$start,
+                $scheduledKey,
                 'job_scheduled',
                 $customerEmail,
                 new FieldNotice('Job scheduled', 'Job '.$workOrder->number, $workOrder->number.' is scheduled.'),
+                true,
             );
         }
 
-        return back()->with('success', $warning !== '' ? 'Saved. '.$warning : 'Saved.');
+        $notes = [];
+
+        if ($this->mailWentOut($assignedKey) && is_string($technicianEmail)) {
+            $notes[] = 'Assignment email sent to '.$technicianEmail.'.';
+        }
+
+        if (is_string($scheduledKey) && $this->mailWentOut($scheduledKey) && isset($customerEmail) && is_string($customerEmail) && $customerEmail !== '') {
+            $notes[] = 'Schedule email sent to '.$customerEmail.'.';
+        }
+
+        $saved = $warning !== '' ? 'Saved. '.$warning : 'Saved.';
+
+        return back()->with('success', trim($saved.' '.implode(' ', $notes)));
     }
 
     public function start(Request $request, WorkOrder $workOrder, WorkOrderStateMachine $machine): RedirectResponse
@@ -648,6 +667,11 @@ final class WorkOrderController extends Controller
         }
 
         return $company;
+    }
+
+    private function mailWentOut(string $key): bool
+    {
+        return in_array(CompanyNotification::query()->where('event_key', $key)->value('status'), ['sent', 'queued'], true);
     }
 
     private function companyTime(Company $company, string $value): ?CarbonImmutable

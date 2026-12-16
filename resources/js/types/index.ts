@@ -25,6 +25,7 @@ export interface PageProps {
         error: string | null;
         reference: string | null;
         invite_url: string | null;
+        quote_url: string | null;
         project: { message: string; href: string; number: string } | null;
     };
     auth: {

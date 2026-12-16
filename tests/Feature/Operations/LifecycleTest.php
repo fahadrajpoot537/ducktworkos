@@ -92,7 +92,7 @@ it('walks an invoice from draft to void and reverses a payment in one place', fu
     $disk = app(CommercialDocuments::class)->diskName();
     $path = (string) $invoice->pdf_path;
     $hash = hash('sha256', (string) Storage::disk($disk)->get($path));
-    Mail::assertQueued(ServiceInvoiceMail::class, 1);
+    Mail::assertSent(ServiceInvoiceMail::class, 1);
 
     $this->actingAs($admin)->post('/app/invoices/'.$invoice->ulid.'/send', [
         'client_uuid' => (string) Str::uuid(),
@@ -101,7 +101,7 @@ it('walks an invoice from draft to void and reverses a payment in one place', fu
     expect($invoice->status->value)->toBe('sent')
         ->and($invoice->pdf_path)->toBe($path)
         ->and(hash('sha256', (string) Storage::disk($disk)->get($path)))->toBe($hash);
-    Mail::assertQueued(ServiceInvoiceMail::class, 2);
+    Mail::assertSent(ServiceInvoiceMail::class, 2);
     $this->actingAs($admin)->post('/app/invoices/'.$invoice->ulid.'/discard')->assertSessionHasErrors('invoice');
     expect($invoice->fresh()?->deleted_at)->toBeNull();
 
@@ -179,7 +179,7 @@ it('expires a quote everywhere, copies it, and edits only a draft', function () 
         ->and($quote->fresh()?->status->value)->toBe('expired');
 
     $token = null;
-    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
+    Mail::assertSent(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
             return false;
         }

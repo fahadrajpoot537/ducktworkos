@@ -154,9 +154,12 @@ final class QuoteController extends Controller
     {
         $this->authorize('view', $quote);
         $quote->load([
-            'customer:id,name',
+            'customer:id,name,email,billing_email',
             'items:id,quote_id,description,quantity,unit_price_cents,line_total_cents,sort',
         ]);
+        $billing = $quote->customer?->getAttribute('billing_email');
+        $fallback = $quote->customer?->getAttribute('email');
+        $recipient = is_string($billing) && $billing !== '' ? $billing : (is_string($fallback) && $fallback !== '' ? $fallback : null);
 
         return Inertia::render('App/Quotes/Show', [
             'quote' => [
@@ -164,6 +167,7 @@ final class QuoteController extends Controller
                 'number' => $quote->number,
                 'status' => $this->documents->displayedQuoteStatus($quote),
                 'customer' => $quote->customer?->name,
+                'recipient' => $recipient,
                 'subtotal_cents' => $quote->subtotal_cents,
                 'tax_cents' => $quote->tax_cents,
                 'total_cents' => $quote->total_cents,
@@ -217,8 +221,10 @@ final class QuoteController extends Controller
         }
 
         $eventKey = 'quote:'.$quote->id.':sent:'.$request->string('client_uuid')->toString();
+        $link = null;
+        $status = 'duplicate';
 
-        DB::transaction(function () use ($quote, $company, $email, $eventKey): void {
+        DB::transaction(function () use ($quote, $company, $email, $eventKey, &$link, &$status): void {
             Quote::query()->whereKey($quote->id)->lockForUpdate()->first();
 
             if (CompanyNotification::query()->where('event_key', $eventKey)->exists()) {
@@ -227,20 +233,28 @@ final class QuoteController extends Controller
 
             $sent = $this->documents->sendQuote($quote);
             $link = url('/quote/'.$sent['token']);
-            $stored = $this->notifier->remember(
+            $this->notifier->remember(
                 $company,
                 $eventKey,
                 'quote_sent',
                 $email,
                 new QuoteMail('Quote '.$sent['quote']->number, 'Quote '.$sent['quote']->number, 'Review and respond to this quote: '.$link),
+                true,
+                true,
             );
-
-            if (! $stored) {
-                return;
-            }
+            $notice = CompanyNotification::query()->where('event_key', $eventKey)->value('status');
+            $status = is_string($notice) ? $notice : 'queued';
         });
 
-        return back()->with('success', 'Saved.');
+        $message = match ($status) {
+            'skipped' => 'Email is turned off in Job settings. Give the customer this link.',
+            'failed' => 'Email could not be sent. Give the customer this link.',
+            'duplicate' => 'This send was already recorded.',
+            default => 'Quote sent to '.$email.'.',
+        };
+        $redirect = back()->with('success', $message);
+
+        return is_string($link) ? $redirect->with('quote_url', $link) : $redirect;
     }
 
     public function duplicate(Request $request, Quote $quote): RedirectResponse

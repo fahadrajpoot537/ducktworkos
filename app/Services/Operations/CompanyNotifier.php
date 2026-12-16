@@ -20,7 +20,7 @@ final class CompanyNotifier
     /**
      * Records one send. A repeated key returns false and does not queue another message.
      */
-    public function remember(Company $company, string $key, string $kind, ?string $email, Mailable $mail, bool $respectToggle = true): bool
+    public function remember(Company $company, string $key, string $kind, ?string $email, Mailable $mail, bool $respectToggle = true, bool $now = false): bool
     {
         $row = new CompanyNotification;
         $row->setAttribute('event_key', $key);
@@ -51,12 +51,12 @@ final class CompanyNotifier
             return true;
         }
 
-        $this->queueTracked($row, $email, $mail);
+        $this->queueTracked($row, $email, $mail, $now);
 
         return true;
     }
 
-    public function send(Company $company, string $key, string $kind, ?string $email, Mailable $mail): void
+    public function send(Company $company, string $key, string $kind, ?string $email, Mailable $mail, bool $now = false): void
     {
         $enabled = $this->settings->booleanMap($company, 'work_orders.notifications');
 
@@ -82,17 +82,26 @@ final class CompanyNotifier
             return;
         }
 
-        $this->queueTracked($row, $email, $mail);
+        $this->queueTracked($row, $email, $mail, $now);
     }
 
-    private function queueTracked(CompanyNotification $row, string $email, Mailable $mail): void
+    private function queueTracked(CompanyNotification $row, string $email, Mailable $mail, bool $now = false): void
     {
         if (property_exists($mail, 'deliveryKey')) {
             $mail->deliveryKey = 'notice:'.$row->getKey();
         }
 
         try {
-            Mail::to($email)->queue($mail);
+            $pending = Mail::to($email);
+
+            if ($now) {
+                $pending->sendNow($mail);
+                $row->setAttribute('status', 'sent');
+                $row->setAttribute('error', null);
+                $row->save();
+            } else {
+                $pending->queue($mail);
+            }
         } catch (Throwable) {
             $this->markFailed($row, 'Email could not be sent. Resend.');
         }

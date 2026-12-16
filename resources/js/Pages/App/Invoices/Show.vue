@@ -101,6 +101,8 @@ function statusLabel(status: string, overdue: boolean): string {
                 <Link class="block text-[11px] font-semibold text-brand underline" href="/app/invoices">Invoices</Link>
                 <h1 class="mt-1 inline-block border-b-4 border-accent pb-0.5 text-2xl font-bold text-brand">{{ invoice.number }}</h1>
                 <p class="mt-1.5 text-xs text-brand/70">{{ invoice.customer }} · <span class="capitalize">{{ statusLabel(invoice.status, invoice.overdue) }}</span></p>
+                <p v-if="invoice.customer_email" class="mt-1 text-xs text-brand">The email goes to <span class="font-semibold">{{ invoice.customer_email }}</span>. The PDF is attached.</p>
+                <p v-else class="mt-1 text-xs text-danger">This customer has no email, so Send cannot mail this invoice.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <a v-if="can.includes('service-invoices.view')" :href="`/app/invoices/${invoice.ulid}/pdf`"><Button type="button" variant="ghost">Download PDF</Button></a>

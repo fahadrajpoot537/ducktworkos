@@ -105,7 +105,7 @@ it('invoices a completed job in cents, then sends, pays, and prints through the 
 
     $this->actingAs($admin)->post('/app/invoices/'.$invoice->ulid.'/send')->assertRedirect();
     $invoice->refresh();
-    Mail::assertQueued(ServiceInvoiceMail::class);
+    Mail::assertSent(ServiceInvoiceMail::class);
     expect($invoice->status->value)->toBe('sent')->and($invoice->issued_at)->not->toBeNull();
 
     $this->actingAs($admin)->post('/app/work-orders/'.$order->ulid.'/labor', [

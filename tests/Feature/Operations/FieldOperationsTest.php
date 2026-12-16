@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\AgreementStatus;
 use App\Enums\TechnicianStatus;
 use App\Models\AgreementVisit;
+use App\Models\CompanyNotification;
 use App\Models\Customer;
 use App\Models\Equipment;
 use App\Models\EquipmentServiceEvent;
@@ -17,6 +18,7 @@ use App\Models\WorkOrder;
 use App\Models\WorkOrderChecklistItem;
 use App\Models\WorkOrderPriority;
 use App\Models\WorkOrderType;
+use App\Mail\FieldNotice;
 use App\Services\Operations\AgreementScheduleGenerator;
 use App\Services\Operations\AgreementWorkflow;
 use App\Services\Operations\CommercialDocuments;
@@ -28,6 +30,7 @@ use App\Support\Billing\Cents;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -290,20 +293,30 @@ it('sends each renewal reminder once', function () {
     $company->forceFill(['timezone' => 'America/Chicago'])->save();
     $customer = Customer::factory()->create(['email' => 'renew@example.com']);
     $location = Location::factory()->create(['customer_id' => $customer->id]);
-    $equipment = Equipment::factory()->create(['location_id' => $location->id]);
-    $start = now()->timezone('America/Chicago')->subMonths(11)->toDateString();
-    $end = now()->timezone('America/Chicago')->addDays(30)->toDateString();
     $workflow = app(AgreementWorkflow::class);
-    $agreement = $workflow->create($company, $customer, $start, $end, 100000, 'annual', '2', 0, null, null, null, false, [[
-        'equipment' => $equipment,
-        'cadence' => 'annual',
-        'interval_months' => 12,
-    ]], null);
-    $workflow->activate($agreement, $admin);
-    ServiceAgreement::query()->whereKey($agreement->id)->update(['renewal_date' => $end]);
+    $start = now()->timezone('America/Chicago')->subMonths(11)->toDateString();
+    $keys = [];
+
+    foreach ([90, 60, 30, 120] as $offset) {
+        $equipment = Equipment::factory()->create(['location_id' => $location->id]);
+        $end = now()->timezone('America/Chicago')->addDays($offset)->toDateString();
+        $agreement = $workflow->create($company, $customer, $start, $end, 100000, 'annual', '2', 0, null, null, null, false, [[
+            'equipment' => $equipment,
+            'cadence' => 'annual',
+            'interval_months' => 12,
+        ]], null);
+        $workflow->activate($agreement, $admin);
+        ServiceAgreement::query()->whereKey($agreement->id)->update(['renewal_date' => $end]);
+        $keys[$offset] = $agreement->id;
+    }
 
     $this->artisan('agreements:send-reminders')->assertSuccessful();
     $this->artisan('agreements:send-reminders')->assertSuccessful();
 
-    expect(DB::table('notification_logs')->where('dedupe_key', 'agreement:'.$agreement->id.':reminder:30')->count())->toBe(1);
+    Mail::assertSent(FieldNotice::class, 3);
+    expect(DB::table('notification_logs')->where('dedupe_key', 'agreement:'.$keys[90].':reminder:90')->where('status', 'sent')->count())->toBe(1)
+        ->and(DB::table('notification_logs')->where('dedupe_key', 'agreement:'.$keys[60].':reminder:60')->where('status', 'sent')->count())->toBe(1)
+        ->and(DB::table('notification_logs')->where('dedupe_key', 'agreement:'.$keys[30].':reminder:30')->where('status', 'sent')->count())->toBe(1)
+        ->and(DB::table('notification_logs')->where('dedupe_key', 'like', 'agreement:'.$keys[120].':reminder:%')->count())->toBe(0)
+        ->and(CompanyNotification::query()->where('kind', 'agreement_renewal')->count())->toBe(3);
 });

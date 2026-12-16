@@ -17,8 +17,11 @@ defineProps<{
 
 <template>
     <Head title="Notifications" />
-    <h1 class="text-2xl font-semibold text-ink">Notifications</h1>
-    <p class="mt-1 text-sm text-slate">Failed messages stay here so an admin can see them.</p>
+    <h1 class="inline-block border-b-4 border-accent pb-0.5 text-2xl font-bold text-brand">Notifications</h1>
+    <p class="mt-1.5 text-xs text-brand/70">Job, quote, invoice, and agreement emails. Each row is one send.</p>
+    <div class="mt-4 flex flex-wrap gap-1.5">
+        <Link v-for="pill in ['all', 'sent', 'failed']" :key="pill" class="rounded-full px-2.5 py-1 text-[11px] capitalize" :class="filters.status === pill ? 'bg-brand font-semibold text-white' : 'border border-brand/15 font-medium text-brand'" :href="`/app/notifications?status=${pill}`">{{ pill }}</Link>
+    </div>
     <SectionError class="mt-6">
         <div class="overflow-x-auto rounded-xl bg-white ring-1 ring-line">
             <table class="min-w-full text-sm">
@@ -38,7 +41,7 @@ defineProps<{
                         <td class="px-4 py-3">{{ row.error }}</td>
                     </tr>
                     <tr v-if="notifications.data.length === 0">
-                        <td class="px-4 py-8 text-slate" colspan="4">No failed messages.</td>
+                        <td class="px-4 py-8 text-slate" colspan="4">No messages in this view.</td>
                     </tr>
                 </tbody>
             </table>

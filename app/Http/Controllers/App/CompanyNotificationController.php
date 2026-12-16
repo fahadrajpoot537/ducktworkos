@@ -16,8 +16,8 @@ final class CompanyNotificationController extends Controller
     {
         $this->authorize('viewAny', CompanyNotification::class);
         $status = $request->string('status')->toString();
-        if ($status === '') {
-            $status = 'failed';
+        if (! in_array($status, ['all', 'sent', 'failed', 'queued', 'skipped'], true)) {
+            $status = 'all';
         }
 
         $rows = CompanyNotification::query()

@@ -83,7 +83,7 @@ it('sends a quote through a single-use public link and turns an acceptance into 
         'client_uuid' => (string) Str::uuid(),
     ])->assertRedirect();
     $token = null;
-    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
+    Mail::assertSent(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
             return false;
         }
@@ -171,7 +171,7 @@ it('limits quote actions by role and public requests by address', function () {
         'client_uuid' => (string) Str::uuid(),
     ])->assertRedirect();
     $token = null;
-    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
+    Mail::assertSent(QuoteMail::class, function (QuoteMail $mail) use (&$token): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
             return false;
         }
@@ -220,7 +220,7 @@ it('replaces a quote link on a new send and keeps it on an identical retry', fun
 
     $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', ['client_uuid' => $same])->assertRedirect();
     $first = null;
-    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$first): bool {
+    Mail::assertSent(QuoteMail::class, function (QuoteMail $mail) use (&$first): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
             return false;
         }
@@ -233,7 +233,7 @@ it('replaces a quote link on a new send and keeps it on an identical retry', fun
 
     $this->actingAs($admin)->post('/app/quotes/'.$quote->ulid.'/send', ['client_uuid' => $same])->assertRedirect();
     $quote->refresh();
-    Mail::assertQueued(QuoteMail::class, 1);
+    Mail::assertSent(QuoteMail::class, 1);
     expect($quote->public_token_hash)->toBe($hash)
         ->and(CompanyNotification::query()->where('kind', 'quote_sent')->count())->toBe(1);
     $this->get('/quote/'.$first)->assertOk();
@@ -245,7 +245,7 @@ it('replaces a quote link on a new send and keeps it on an identical retry', fun
     expect($quote->public_token_hash)->not->toBe($hash)
         ->and(CompanyNotification::query()->where('kind', 'quote_sent')->count())->toBe(2);
     $second = null;
-    Mail::assertQueued(QuoteMail::class, function (QuoteMail $mail) use (&$second, $first): bool {
+    Mail::assertSent(QuoteMail::class, function (QuoteMail $mail) use (&$second, $first): bool {
         if (preg_match('#/quote/([A-Fa-f0-9]{64})#', $mail->bodyText, $match) !== 1) {
             return false;
         }

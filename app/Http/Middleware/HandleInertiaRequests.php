@@ -114,6 +114,11 @@ class HandleInertiaRequests extends Middleware
 
                     return is_string($value) ? $value : null;
                 },
+                'quote_url' => function () use ($request): ?string {
+                    $value = $this->remembered($request, 'quote_url');
+
+                    return is_string($value) ? $value : null;
+                },
                 'project' => function () use ($request): ?array {
                     $value = $this->remembered($request, 'project');
 
