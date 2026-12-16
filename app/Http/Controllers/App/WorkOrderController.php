@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
+use App\Actions\Team\EnsureInvitedTechnician;
 use App\Enums\WorkOrderStatus;
 use App\Http\Controllers\App\Concerns\RespondsForFieldSync;
 use App\Http\Controllers\Controller;
@@ -61,6 +62,7 @@ final class WorkOrderController extends Controller
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', WorkOrder::class);
+        app(EnsureInvitedTechnician::class)->syncCurrent();
         $user = $this->user($request);
         $company = $this->currentCompany();
         $search = addcslashes($request->string('search')->trim()->toString(), '%_\\');
@@ -273,6 +275,7 @@ final class WorkOrderController extends Controller
     public function show(Request $request, WorkOrder $workOrder): Response
     {
         $this->authorize('view', $workOrder);
+        app(EnsureInvitedTechnician::class)->syncCurrent();
         $workOrder->load([
             'customer:id,ulid,name,company_id',
             'location:id,ulid,label,company_id',

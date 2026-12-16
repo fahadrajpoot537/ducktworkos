@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\App;
 
 use App\Models\Technician;
+use App\Support\Security\PasswordDefaults;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class TechnicianRequest extends FormRequest
@@ -29,6 +30,7 @@ final class TechnicianRequest extends FormRequest
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
             'email' => ['nullable', 'email', 'max:255'],
+            'password' => ['nullable', 'string', 'confirmed', PasswordDefaults::rule()],
             'phone' => ['nullable', 'string', 'max:40'],
             'employee_code' => ['nullable', 'string', 'max:40'],
             'hired_at' => ['nullable', 'date'],

@@ -214,6 +214,9 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash?.
                         <Icon :name="collapsed ? 'chevron-right' : 'chevron-left'" class="size-4" />
                     </button>
                 </div>
+                <p v-if="!collapsed && page.props.auth?.user?.company_name" class="truncate px-4 pb-3 text-xs font-medium text-white/70">
+                    {{ page.props.auth.user.company_name }}
+                </p>
                 <nav class="scroll-none min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
                     <Link
                         v-for="item in items.filter((entry) => itemOpen(entry.route))"
@@ -288,11 +291,18 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash?.
                     </div>
                     <div class="ml-auto flex items-center gap-3">
                         <OfflineStatus />
-                        <span class="hidden text-sm font-semibold text-brand sm:inline">{{ page.props.auth?.user?.name }}</span>
+                        <div class="hidden max-w-48 text-right leading-tight sm:block">
+                            <p class="truncate text-sm font-semibold text-brand">{{ page.props.auth?.user?.name }}</p>
+                            <p v-if="page.props.auth?.user?.company_name" class="truncate text-xs text-slate-500">{{ page.props.auth.user.company_name }}</p>
+                        </div>
                         <Dropdown>
                             <template #trigger>
                                 <Avatar :name="page.props.auth?.user?.name ?? 'U'" />
                             </template>
+                            <div class="px-3 py-2">
+                                <p class="text-sm font-semibold text-brand">{{ page.props.auth?.user?.name }}</p>
+                                <p v-if="page.props.auth?.user?.company_name" class="text-xs text-slate-500">{{ page.props.auth.user.company_name }}</p>
+                            </div>
                             <button type="button" class="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-canvas" @click="logout">Sign out</button>
                         </Dropdown>
                     </div>
@@ -308,6 +318,7 @@ const tone = computed(() => (notices.message ? notices.tone : page.props.flash?.
                 <span v-else class="block h-11 overflow-hidden">
                     <img src="/logo.png" alt="Ductworkos" width="271" height="175" class="-mt-[34px] h-[118px] w-auto max-w-none mix-blend-lighten">
                 </span>
+                <p v-if="page.props.auth?.user?.company_name" class="mt-2 text-sm font-semibold text-white">{{ page.props.auth.user.company_name }}</p>
             </template>
             <Link v-for="item in items.filter((entry) => itemOpen(entry.route))" :key="item.href" :href="item.href" class="flex items-center gap-3 py-2 text-sm text-white" @click="open = false">
                 <Icon :name="item.icon" class="size-4" :class="itemCurrent(item.href, item.route) ? 'text-[#FCCA14]' : ''" />

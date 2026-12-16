@@ -7,6 +7,7 @@ namespace App\Http\Controllers\App;
 use App\Actions\Companies\LastAdminGuard;
 use App\Actions\Companies\ProvisionCompany;
 use App\Actions\Invitations\CreateInvitationAction;
+use App\Actions\Team\EnsureInvitedTechnician;
 use App\Enums\RoleName;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
@@ -107,6 +108,14 @@ final class UserController extends Controller
         } else {
             setPermissionsTeamId($user->company_id);
             $user->syncRoles([$data['role']]);
+        }
+
+        if ($role === RoleName::Technician) {
+            $memberCompany = $user->company()->first();
+
+            if ($memberCompany instanceof Company) {
+                app(EnsureInvitedTechnician::class)->attach($memberCompany, $user, true);
+            }
         }
 
         if (is_numeric($user->company_id)) {

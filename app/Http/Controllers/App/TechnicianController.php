@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
+use App\Actions\Companies\ProvisionCompany;
 use App\Actions\Invitations\CreateInvitationAction;
+use App\Actions\Team\EnsureInvitedTechnician;
+use App\Enums\RoleName;
 use App\Enums\TimeOffType;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
@@ -33,6 +36,7 @@ final class TechnicianController extends Controller
     public function index(Request $request, TechnicianIndexQuery $query): Response
     {
         $this->authorize('viewAny', Technician::class);
+        app(EnsureInvitedTechnician::class)->syncCurrent();
 
         return Inertia::render('App/Technicians/Index', [
             'technicians' => $query->paginate($request)->through(fn (Technician $technician): array => [
@@ -73,19 +77,22 @@ final class TechnicianController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
         $inviteEmail = $this->claimExistingLogin($company, $data);
+        $this->requirePassword($inviteEmail, $data);
         $active = (bool) $data['active'];
         /** @var list<array<string, mixed>> $skills */
         $skills = $data['skills'] ?? [];
         $technician = $writer->create($company, $data, $skills, $active);
         $audit->log($active ? 'technicians.activated' : 'technicians.created', 'Saved a technician.', $technician);
 
+        $signedIn = false;
+
         if ($inviteEmail !== null) {
-            app(CreateInvitationAction::class)->execute($company, $actor, $inviteEmail, 'technician');
+            $signedIn = $this->openLogin($company, $actor, $technician, $inviteEmail, $data);
         }
 
         return to_route('app.technicians.show', $technician)->with(
             'success',
-            $inviteEmail === null ? 'Technician saved.' : 'Technician saved. An invitation was sent to '.$inviteEmail.'.',
+            $signedIn ? 'Technician saved. They can sign in now with '.$inviteEmail.'.' : 'Technician saved.',
         );
     }
 
@@ -171,9 +178,13 @@ final class TechnicianController extends Controller
         $previousEmail = Str::lower(trim((string) $technician->email));
         $inviteEmail = $technician->user_id === null ? $this->claimExistingLogin($company, $data) : null;
 
-        if ($inviteEmail === $previousEmail) {
+        $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+
+        if ($inviteEmail === $previousEmail && $password === '') {
             $inviteEmail = null;
         }
+
+        $this->requirePassword($inviteEmail, $data);
         $technician->fill([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
@@ -189,13 +200,15 @@ final class TechnicianController extends Controller
         $writer->syncSkills($company, $technician, $skills);
         $audit->log('technicians.updated', 'Updated a technician.', $technician);
 
+        $signedIn = false;
+
         if ($inviteEmail !== null) {
-            app(CreateInvitationAction::class)->execute($company, $actor, $inviteEmail, 'technician');
+            $signedIn = $this->openLogin($company, $actor, $technician, $inviteEmail, $data);
         }
 
         return back()->with(
             'success',
-            $inviteEmail === null ? 'Technician updated.' : 'Technician updated. An invitation was sent to '.$inviteEmail.'.',
+            $signedIn ? 'Technician updated. They can sign in now with '.$inviteEmail.'.' : 'Technician updated.',
         );
     }
 
@@ -298,6 +311,51 @@ final class TechnicianController extends Controller
         $data['user_id'] = (int) $existing->getKey();
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function requirePassword(?string $email, array $data): void
+    {
+        $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+
+        if ($email !== null && $password === '') {
+            throw ValidationException::withMessages([
+                'password' => 'Set a password so this technician can sign in.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function openLogin(Company $company, User $actor, Technician $technician, string $email, array $data): bool
+    {
+        $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+
+        $name = trim((string) $data['first_name'].' '.(string) $data['last_name']);
+        $user = User::query()->create([
+            'name' => $name !== '' ? $name : $email,
+            'email' => $email,
+            'password' => $password,
+            'status' => UserStatus::Active,
+            'locale' => 'en',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        app(ProvisionCompany::class)->assign($user, RoleName::Technician);
+        $technician->forceFill(['user_id' => $user->id])->save();
+
+        try {
+            app(CreateInvitationAction::class)->execute($company, $actor, $email, 'technician');
+        } catch (ValidationException) {
+            return true;
+        }
+
+        return true;
     }
 
     private function linkedUserId(TechnicianRequest $request, TechnicianWriter $writer): ?int

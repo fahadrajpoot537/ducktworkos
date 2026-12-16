@@ -87,7 +87,27 @@ it('stores only a hash and rejects an expired, reused, or wrong-email invitation
         'password_confirmation' => 'correct-horse-battery-staple',
     ])->assertSessionHasErrors('token');
 
-    expect(User::query()->where('email', 'tech@example.com')->exists())->toBeTrue();
+    app(TenantContext::class)->set($company->id);
+    $login = User::query()->where('email', 'tech@example.com')->first();
+    $technician = Technician::query()->where('email', 'tech@example.com')->first();
+
+    expect($login)->not->toBeNull()
+        ->and($technician)->not->toBeNull()
+        ->and($technician?->user_id)->toBe($login?->id)
+        ->and($technician?->status)->toBe(TechnicianStatus::Active);
+
+    $this->actingAs($admin)->get('/app/technicians')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('technicians.data.0.email', 'tech@example.com'));
+
+    $this->actingAs($admin)->get('/app/work-orders')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('technicians.0.name', 'Tech'));
+
+    $this->flushSession();
+    $this->actingAs($login)->get(route('app.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('auth.user.company_name', 'Invite Shop'));
 });
 
 it('lists a new invitation and shows an accept link without a mailbox', function () {
@@ -236,20 +256,32 @@ it('invites a technician from the technicians page and links that login after th
         'notes' => '',
         'active' => true,
         'user_ulid' => '',
+        'password' => 'correct-horse-battery-staple',
+        'password_confirmation' => 'correct-horse-battery-staple',
         'skills' => [],
     ])->assertRedirect()->assertSessionHas('invite_url');
 
     Mail::assertSent(InvitationMail::class, fn (InvitationMail $mail): bool => $mail->hasTo('terry.invite@example.com'));
 
+    app(TenantContext::class)->set($company->id);
+    $technician = Technician::query()->where('email', 'terry.invite@example.com')->firstOrFail();
+    $login = User::query()->where('email', 'terry.invite@example.com')->firstOrFail();
+
+    expect($technician->user_id)->toBe($login->id);
+
     $url = (string) $response->getSession()->get('invite_url');
+    $this->post('/logout');
+    $this->post('/login', [
+        'email' => 'terry.invite@example.com',
+        'password' => 'correct-horse-battery-staple',
+    ])->assertRedirect(route('app.dashboard'));
+
     $query = [];
     parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
     unset($query['signature']);
     $path = (string) parse_url($url, PHP_URL_PATH);
-
-    $this->get($path.'?'.http_build_query($query))->assertOk();
-
     $this->post('/logout');
+    $this->get($path.'?'.http_build_query($query))->assertOk();
     $this->post($url, [
         'token' => $query['token'] ?? '',
         'name' => 'Terry Tech',

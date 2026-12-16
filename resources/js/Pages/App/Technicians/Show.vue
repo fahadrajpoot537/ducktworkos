@@ -40,6 +40,8 @@ const profile = useForm({
     notes: props.technician.notes ?? '',
     active: props.technician.status === 'active',
     user_ulid: props.technician.user_ulid ?? '',
+    password: '',
+    password_confirmation: '',
     skills: props.technician.skills.map((skill) => ({
         skill: skill.skill,
         proficiency: skill.proficiency,
@@ -57,6 +59,8 @@ profile.transform((data) => ({
     notes: data.notes,
     active: data.active,
     user_ulid: data.user_ulid,
+    password: data.password,
+    password_confirmation: data.password_confirmation,
     skills: data.skills,
 }));
 const grid = useForm({
@@ -109,12 +113,16 @@ function saveGrid(): void {
         <h1 class="text-2xl font-semibold">{{ technician.first_name }} {{ technician.last_name }}</h1>
         <span class="rounded-full bg-canvas px-3 py-1 text-xs font-semibold uppercase">{{ technician.status }}</span>
     </div>
+    <p v-if="technician.user_ulid" class="mt-2 text-sm text-slate-600">Signs in with {{ technician.email }}.</p>
+    <p v-else class="mt-2 text-sm text-slate-600">Set a password below. After you save, this person can sign in with the email and that password.</p>
     <form class="mt-6 grid gap-3 md:grid-cols-2" @submit.prevent="profile.put(`/app/technicians/${technician.ulid}`)">
         <Input id="first_name" v-model="profile.first_name" label="First name" :error="profile.errors.first_name" />
         <Input id="last_name" v-model="profile.last_name" label="Last name" :error="profile.errors.last_name" />
         <Input id="email" v-model="profile.email" label="Email" :error="profile.errors.email" />
         <Input id="phone" v-model="profile.phone" label="Phone" :error="profile.errors.phone" />
         <Input id="employee_code" v-model="profile.employee_code" label="Employee code" :error="profile.errors.employee_code" />
+        <Input v-if="!technician.user_ulid" id="password" v-model="profile.password" type="password" label="Password" :error="profile.errors.password" />
+        <Input v-if="!technician.user_ulid" id="password_confirmation" v-model="profile.password_confirmation" type="password" label="Confirm password" :error="profile.errors.password_confirmation" />
         <label class="flex items-center gap-2 text-sm"><input v-model="profile.active" type="checkbox"> Active seat</label>
         <p v-if="profile.errors.status" class="text-sm text-red-700 md:col-span-2">{{ profile.errors.status }}</p>
         <fieldset class="md:col-span-2">

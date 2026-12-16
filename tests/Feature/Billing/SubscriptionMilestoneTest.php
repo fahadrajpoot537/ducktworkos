@@ -46,6 +46,8 @@ function technicianPayload(string $first, bool $active = true): array
         'notes' => '',
         'active' => $active,
         'user_ulid' => '',
+        'password' => 'correct-horse-battery-staple',
+        'password_confirmation' => 'correct-horse-battery-staple',
         'skills' => [],
     ];
 }

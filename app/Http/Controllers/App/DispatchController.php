@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\App;
 
+use App\Actions\Team\EnsureInvitedTechnician;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\App\DispatchMoveRequest;
 use App\Models\Company;
@@ -31,6 +32,7 @@ final class DispatchController extends Controller
             abort(404);
         }
 
+        app(EnsureInvitedTechnician::class)->syncCurrent();
         $view = $request->string('view')->toString() === 'week' ? 'week' : 'day';
         $date = $request->string('date')->toString();
 

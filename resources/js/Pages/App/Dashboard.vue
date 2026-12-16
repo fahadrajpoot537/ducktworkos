@@ -6,8 +6,11 @@ export default { layout: AppLayout };
 
 <script setup lang="ts">
 import Icon from '@/Components/ui/Icon.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+
+const page = usePage();
+const companyName = computed(() => page.props.auth?.user?.company_name ?? '');
 
 const props = defineProps<{
     counts: {
@@ -196,7 +199,7 @@ const donut = computed(() => {
             <div>
                 <h1 class="text-3xl font-bold tracking-tight text-brand">Workspace</h1>
                 <div class="mt-2 h-1 w-10 rounded-full bg-accent" />
-                <p class="mt-2 text-sm text-slate-500">A snapshot of this company.</p>
+                <p class="mt-2 text-sm text-slate-500">{{ companyName ? `A snapshot of ${companyName}.` : 'A snapshot of this company.' }}</p>
             </div>
             <div v-if="actions.customer || actions.technician || actions.invite" class="flex flex-wrap gap-2">
                 <Link v-if="actions.customer" href="/app/customers/create" class="inline-flex h-9 items-center gap-2 rounded-full bg-brand px-5 text-xs font-bold text-white"><Icon name="customers" class="size-3.5" />New customer</Link>

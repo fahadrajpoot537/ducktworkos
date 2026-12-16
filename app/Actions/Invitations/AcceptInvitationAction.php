@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Actions\Invitations;
 
 use App\Actions\Companies\ProvisionCompany;
+use App\Actions\Team\EnsureInvitedTechnician;
 use App\Enums\RoleName;
 use App\Enums\UserStatus;
+use App\Models\Company;
 use App\Models\Invitation;
-use App\Models\Technician;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Tenancy\TenantContext;
@@ -21,6 +22,7 @@ final class AcceptInvitationAction
     public function __construct(
         private readonly ProvisionCompany $provision,
         private readonly AuditLogger $audit,
+        private readonly EnsureInvitedTechnician $technicians,
     ) {}
 
     public function execute(Invitation $invitation, string $token, string $name, string $email, string $password): User
@@ -47,15 +49,28 @@ final class AcceptInvitationAction
 
         return DB::transaction(function () use ($invitation, $name, $email, $password, $role): User {
             app(TenantContext::class)->set((int) $invitation->company_id);
+            $email = Str::lower($email);
+            $existing = User::query()->where('email', $email)->first();
 
-            $user = User::query()->create([
+            if ($existing instanceof User && (int) $existing->company_id !== (int) $invitation->company_id) {
+                throw ValidationException::withMessages([
+                    'email' => 'Use the email address that received the invitation.',
+                ]);
+            }
+
+            $user = $existing instanceof User ? $existing : User::query()->create([
                 'name' => $name,
-                'email' => Str::lower($email),
+                'email' => $email,
                 'password' => $password,
                 'status' => UserStatus::Active,
                 'locale' => 'en',
             ]);
-            $user->forceFill(['email_verified_at' => now()])->save();
+            $user->forceFill([
+                'name' => $name,
+                'password' => $password,
+                'status' => UserStatus::Active,
+                'email_verified_at' => $user->email_verified_at ?? now(),
+            ])->save();
 
             if ($role instanceof RoleName) {
                 $this->provision->assign($user, $role);
@@ -64,24 +79,16 @@ final class AcceptInvitationAction
                 $user->syncRoles([$invitation->role]);
             }
 
+            $company = Company::query()->find($invitation->company_id);
+
+            if ($company instanceof Company) {
+                $this->technicians->attach($company, $user, $role === RoleName::Technician);
+            }
+
             $invitation->forceFill(['accepted_at' => now()])->save();
-            $this->linkTechnician($user, $email);
             $this->audit->log('invitation.accepted', 'Accepted an invitation.', $invitation);
 
             return $user;
         });
-    }
-
-    private function linkTechnician(User $user, string $email): void
-    {
-        $match = Technician::query()
-            ->whereNull('user_id')
-            ->whereRaw('LOWER(email) = ?', [Str::lower($email)])
-            ->orderBy('id')
-            ->first();
-
-        if ($match instanceof Technician) {
-            $match->forceFill(['user_id' => $user->id])->save();
-        }
     }
 }

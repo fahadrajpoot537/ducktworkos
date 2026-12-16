@@ -39,6 +39,8 @@ const form = useForm({
     notes: '',
     active: true,
     user_ulid: '',
+    password: '',
+    password_confirmation: '',
     status: '',
     skills: [] as Array<{ skill: string; proficiency: number }>,
 });
@@ -53,7 +55,7 @@ const columns = [
 
 <template>
     <Head title="Technicians" />
-    <PageHeader title="Technicians" description="Add each person who goes out on jobs. An email sends an invitation so they can create a password and sign in. Link an existing login only when they already have one. An active technician uses one billable seat." />
+    <PageHeader title="Technicians" description="Add each person who goes out on jobs. The email and password are their sign-in. They can log in as soon as you save. An active technician uses one billable seat." />
     <form v-if="can.includes('technicians.create') || can.includes('technicians.manage')" class="mt-5 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 sm:p-5" @submit.prevent="form.post('/app/technicians')">
         <div class="mb-4 flex items-center justify-between">
             <h2 class="text-base font-semibold text-[#0b1b4a]">Add Technician</h2>
@@ -70,14 +72,8 @@ const columns = [
                 <template #icon><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M7 3h3l1.5 4-2 1.5a12 12 0 0 0 6 6L17 13l4 1.5V18a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z" /></svg></template>
             </Input>
             <Input id="employee_code" v-model="form.employee_code" label="Employee code" placeholder="EMP001" :error="form.errors.employee_code" />
-            <label class="text-sm sm:col-span-2">
-                <span class="font-semibold text-[#0b1b4a]">Linked login</span>
-                <select id="user_ulid" v-model="form.user_ulid" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-                    <option value="">No login</option>
-                    <option v-for="login in logins" :key="login.ulid" :value="login.ulid">{{ login.name }}</option>
-                </select>
-                <p v-if="form.errors.user_ulid" class="mt-1 text-sm text-red-700">{{ form.errors.user_ulid }}</p>
-            </label>
+            <Input id="password" v-model="form.password" label="Password" type="password" placeholder="At least 8 characters" :error="form.errors.password" />
+            <Input id="password_confirmation" v-model="form.password_confirmation" label="Confirm password" type="password" :error="form.errors.password_confirmation" />
             <p v-if="form.errors.status" class="text-sm text-red-700 sm:col-span-2">{{ form.errors.status }}</p>
             <p v-if="page.props.flash.invite_url" class="break-all text-sm text-[#0b1b4a] sm:col-span-2">
                 Invitation link:
